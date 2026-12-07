@@ -40,11 +40,16 @@ final class BaiduPushScheduleService
     }
     public function save(array $input): array
     {
-        $lang=$this->language($input);$enabled=$input['enabled']??'0';
+        $lang=$this->language($input);
+        if (($input['acknowledge_unknown']??'') === '1') {
+            $this->push->acknowledge($input + ['lang'=>$lang]);
+            return $this->status(['lang'=>$lang]);
+        }
+        $enabled=$input['enabled']??'0';
         if (!is_string($enabled)||!in_array($enabled,['0','1'],true)) throw new \InvalidArgumentException('定时开关无效');
         $cron=$input['cron']??'0 9 * * *';$zone=$input['timezone']??'Asia/Shanghai';$limit=$input['limit']??'500';
         if (!is_string($cron)||!is_string($zone)||!in_array($zone,\DateTimeZone::listIdentifiers(),true)) throw new \InvalidArgumentException('Cron或时区格式无效');
-        if (!is_scalar($limit)||!preg_match('/^\d{1,4}$/D',(string)$limit)||(int)$limit<1||(int)$limit>2000) throw new \InvalidArgumentException('每次推送数量须为1至2000');
+        if (!is_scalar($limit)||!preg_match('/^\d{1,4}$/D',(string)$limit)||(int)$limit<1||(int)$limit>2000) throw new \InvalidArgumentException('本次上限须为1至2000');
         $expression=new CronExpression($cron);$now=time();$expression->next((new \DateTimeImmutable('@'.$now))->setTimezone(new \DateTimeZone($zone)));
         $site='';
         if ($enabled==='1') {
@@ -89,7 +94,7 @@ final class BaiduPushScheduleService
         return $results;
     }
 
-    /** At most one request. $after is this worker's last observed instant, never offline history. */
+    /** At most one adaptive execution (two HTTP requests). $after is this worker's last observed instant, never offline history. */
     public function tickOne(?int $now = null, ?int $after = null): array
     {
         if (CmsContext::current()->request || !in_array(PHP_SAPI,['cli','micro'],true)) throw new \RuntimeException('定时调度仅允许后台进程执行');
@@ -99,6 +104,16 @@ final class BaiduPushScheduleService
         foreach ((new LanguagePolicy($this->repository))->publicLanguages() as $language) {
             $lang = (string)$language['mark'];
             $state = $this->store($lang)->read('schedule', $this->defaults());
+            // Reconcile a receipt committed before a worker crash but not yet
+            // reflected in the language cursor/history. Never resend that run.
+            if (!empty($state['run_id']) && ($state['settled_run']??null)!==$state['run_id'] && ($state['lease_until']??0)<=$instant) {
+                $this->push->status(['lang'=>$lang]);
+                $receipt=$this->push->receipt(['lang'=>$lang,'request_id'=>$state['run_id']]);
+                if ($receipt && $receipt['status']!=='running') {
+                    $this->settle($lang,$state,$receipt,$instant);
+                    $state=$this->store($lang)->read('schedule',$this->defaults());
+                }
+            }
             if (!$state['enabled'] || empty($state['confirm_http']) || ($state['lease_until'] ?? 0) > $instant) continue;
             $date = (new \DateTimeImmutable('@'.max($after, (int)$state['last_slot'])))->setTimezone(new \DateTimeZone($state['timezone']));
             $slot = (new CronExpression($state['cron']))->next($date)->getTimestamp();
@@ -110,53 +125,56 @@ final class BaiduPushScheduleService
             $claim=$store->locked(function()use($store,$instant,$slot,$candidate){
                 $state=$store->read('schedule',$this->defaults());
                 if (!$state['enabled'] || empty($state['confirm_http']) || $state['last_slot'] >= $slot || ($state['lease_until']??0)>$instant || ($state['revision']??null) !== $candidate['revision']) return null;
-                $state['last_slot']=$slot;$state['lease_until']=$instant+900;$state['run_id']=bin2hex(random_bytes(12));
+                $state['last_slot']=$slot;$state['lease_until']=$instant+900;$state['run_id']=bin2hex(random_bytes(16));
                 $store->write('schedule',$state);
                 return $state;
             });
             if (!$claim) continue;
-            $result=['at'=>$instant,'status'=>'failed','message'=>'定时推送失败'];$cursor=$claim['cursor'];$quota=[];
+            $result=['at'=>$instant,'request_id'=>$claim['run_id'],'status'=>'failed','message'=>'定时推送失败'];
             try {
                 $status=$this->push->status(['lang'=>$lang]);
                 if (!$status['configured']||$status['site']!==$claim['site']) throw new \InvalidArgumentException('Token已清除或网站根网址已变更，请核对并重新保存定时设置');
-                $day=(new \DateTimeImmutable('@'.$instant))->setTimezone(new \DateTimeZone('Asia/Shanghai'))->format('Y-m-d');
-                if (($claim['quota_day']??'')===$day&&($claim['quota_site']??'')===$claim['site']&&($claim['remaining']??null)===0) {
-                    $result=['at'=>$instant,'status'=>'skipped','message'=>'百度返回的当日额度已用完，次日计划再执行'];
-                } else {
-                    $limit=isset($claim['remaining'])&&($claim['quota_day']??'')===$day ? min($claim['limit'],$claim['remaining']) : $claim['limit'];
-                    $preview=$this->push->preview(['lang'=>$lang,'offset'=>$cursor,'limit'=>$limit]);
-                    if (!$preview['selected']&&$preview['total']>0) $cursor=0;
-                    $pushed=$this->push->push(['lang'=>$lang,'offset'=>$cursor,'limit'=>$limit,'confirm_http'=>'1'], function () use ($store, $claim): bool {
-                        return $store->locked(function () use ($store, $claim): bool {
-                            $current = $store->read('schedule', $this->defaults());
-                            if (empty($current['enabled']) || empty($current['confirm_http']) || ($current['run_id']??'') !== $claim['run_id'] || ($current['revision']??null) !== ($claim['revision']??null)) return false;
-                            $current['dispatching'] = true;
-                            $store->write('schedule', $current);
-                            return true;
-                        });
+                $cursor=(int)$claim['cursor'];
+                $preview=$this->push->preview(['lang'=>$lang,'offset'=>$cursor,'limit'=>$claim['limit']]);
+                if (!$preview['selected']&&$preview['total']>0) $cursor=0;
+                $result=$this->push->push(['lang'=>$lang,'offset'=>$cursor,'limit'=>$claim['limit'],'confirm_http'=>'1','request_id'=>$claim['run_id']], function () use ($store, $claim): bool {
+                    return $store->locked(function () use ($store, $claim): bool {
+                        $current=$store->read('schedule',$this->defaults());
+                        if (empty($current['enabled']) || empty($current['confirm_http']) || ($current['run_id']??'')!==$claim['run_id'] || ($current['revision']??null)!==($claim['revision']??null)) return false;
+                        $current['dispatching']=true;
+                        $store->write('schedule',$current);
+                        return true;
                     });
-                    $cursor=$pushed['next_offset']>=$pushed['total']?0:$pushed['next_offset'];
-                    $result=['at'=>$instant,'status'=>$pushed['unaccepted']?'partial':'success','message'=>'提交'.$pushed['submitted'].'条，接收'.$pushed['accepted'].'条，未接收'.$pushed['unaccepted'].'条，剩余额度'.$pushed['remaining'],'submitted'=>$pushed['submitted'],'accepted'=>$pushed['accepted'],'unaccepted'=>$pushed['unaccepted'],'remaining'=>$pushed['remaining']];
-                    $quota=['quota_day'=>$day,'quota_site'=>$claim['site'],'remaining'=>$pushed['remaining']];
-                }
+                },true);
             } catch (\Throwable $error) {
-                if ($error instanceof PushCancelled) {
-                    $result['status'] = 'cancelled';
-                    $result['message'] = '自动推送已关闭，本次请求未发送';
-                } else {
-                // Known public service diagnostics contain no provider response or credential.
-                $safe=($error instanceof \InvalidArgumentException||$error instanceof \RuntimeException) && preg_match('/^(?:Token已清除|连接百度|百度|请先保存百度|当前范围|请先在基本设置)/u',$error->getMessage());
-                $result['message']=$safe ? $error->getMessage() : '定时推送发生内部错误，请检查服务与数据库状态';
+                // If the DB failed after dispatch, the durable pending batch must
+                // remain unresolved; never replace it with an ordinary failure.
+                $receipt=$this->push->receipt(['lang'=>$lang,'request_id'=>$claim['run_id']]);
+                if ($receipt) $result=$receipt;
+                else {
+                    $safe=($error instanceof \InvalidArgumentException||$error instanceof \RuntimeException) && preg_match('/^(?:Token已清除|连接百度|百度|请先保存百度|当前范围|请先在基本设置)/u',$error->getMessage());
+                    $result['message']=$safe?$error->getMessage():'定时推送发生内部错误，请检查服务与数据库状态';
                 }
             }
-            $store->locked(function()use($store,$claim,$result,$cursor,$quota){
-                $state=$store->read('schedule',$this->defaults());
-                if (($state['run_id']??'')!==$claim['run_id']) return;
-                $state=array_replace($state,$quota,['cursor'=>$cursor,'lease_until'=>0,'dispatching'=>false,'history'=>array_slice([$result,...$state['history']],0,20)]);
-                $store->write('schedule',$state);
-            });
+            if ($result['status']!=='running') $this->settle($lang,$claim,$result,$instant);
             return [$lang=>$result];
         }
         return [];
+    }
+    private function settle(string $lang,array $claim,array $receipt,int $instant): void
+    {
+        $store=$this->store($lang);
+        $store->locked(function () use($store,$claim,$receipt,$instant) {
+            $state=$store->read('schedule',$this->defaults());
+            if (($state['run_id']??null)!==$claim['run_id'] || ($state['settled_run']??null)===$claim['run_id']) return;
+            $cursor=(int)$state['cursor'];
+            if (($receipt['confirmed']??0)>0 && ($receipt['site']??'')===$state['site']) $cursor=$receipt['next_offset']>=$receipt['total']?0:$receipt['next_offset'];
+            $result=$receipt+['at'=>$instant];
+            if (isset($receipt['submitted'])) $result['message']='实际提交 '.$receipt['submitted'].' 条，已确认 '.$receipt['confirmed'].' 条，接收 '.$receipt['accepted'].' 条；'.$receipt['message'];
+            // Existing historical messages remain unchanged. No legacy per-language
+            // quota is reused; the coordinator is the single account quota owner.
+            $state=array_replace($state,['cursor'=>$cursor,'lease_until'=>0,'dispatching'=>false,'settled_run'=>$claim['run_id'],'history'=>array_slice([$result,...$state['history']],0,20)]);
+            $store->write('schedule',$state);
+        });
     }
 }

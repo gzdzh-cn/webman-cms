@@ -33,6 +33,23 @@ body.cms-sitemap-page main,body.cms-workspace-page.cms-sitemap-page>main{padding
 .cms-sitemap-page .cms-sitemap-files table{min-width:620px}
 .cms-sitemap-page .cms-sitemap-files :is(th,td){padding:9px 12px;font-size:13px}
 .cms-sitemap-page .cms-sitemap-files tbody tr:last-child td{border-bottom:0}
+.cms-sitemap-page .cms-baidu-push{margin:var(--cms-space,12px) 0}
+.cms-sitemap-page .cms-baidu-push .cms-sitemap-row{column-gap:var(--cms-gap,8px);margin-bottom:var(--cms-space,12px)}
+.cms-sitemap-page .cms-baidu-push .cms-sitemap-actions{margin:var(--cms-space,12px) 0;padding-left:124px;gap:var(--cms-gap,8px)}
+.cms-sitemap-page .cms-baidu-push>.note{margin:0 0 var(--cms-space,12px)}
+.cms-sitemap-page .cms-baidu-summary{margin:var(--cms-space,12px) 0;padding:8px 12px;border:1px solid var(--cms-ui-border,#e3e8ef);border-radius:4px;background:#f8fafc;color:var(--cms-ui-muted,#64748b);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.cms-sitemap-page .cms-baidu-summary[data-enabled="1"]{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
+.cms-sitemap-page .cms-baidu-tabs{display:flex;gap:var(--cms-gap,8px);margin:var(--cms-space,12px) 0;border-bottom:1px solid var(--cms-ui-border,#e3e8ef)}
+.cms-sitemap-page .cms-baidu-tabs [role="tab"]{height:var(--cms-tab-height,36px);min-height:var(--cms-tab-height,36px);margin:0 0 -1px;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--cms-ui-muted,#64748b);font-size:var(--cms-control-font,13px);font-weight:400;box-shadow:none;cursor:pointer}
+.cms-sitemap-page .cms-baidu-tabs [role="tab"][aria-selected="true"]{border-bottom-color:var(--cms-ui-blue,#2563eb);color:var(--cms-ui-blue,#2563eb)}
+.cms-sitemap-page .cms-baidu-push [role="tabpanel"][hidden]{display:none!important}
+.cms-sitemap-page .cms-baidu-push [role="tabpanel"]{min-width:0}
+.cms-sitemap-page .cms-baidu-help{margin:var(--cms-space,12px) 0;padding:8px 12px;border:1px solid var(--cms-ui-border,#e3e8ef);border-radius:4px}
+.cms-sitemap-page .cms-baidu-help summary{cursor:pointer;color:var(--cms-ui-muted,#64748b);font-size:13px;line-height:20px}
+.cms-sitemap-page .cms-baidu-help .note{margin:8px 0 0;overflow-wrap:anywhere}
+.cms-sitemap-page .cms-baidu-history-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--cms-gap,8px)}
+.cms-sitemap-page #baidu-config-status:empty,.cms-sitemap-page #baidu-status:empty,.cms-sitemap-page #baidu-urls:empty{display:none}
+.cms-sitemap-page #baidu-config-status[data-error="1"],.cms-sitemap-page #baidu-schedule-status[data-error="1"]{color:var(--cms-ui-danger,#c43d3d)}
 @media(max-width:767px){
  body.cms-sitemap-page main,body.cms-workspace-page.cms-sitemap-page>main{padding:12px}
  .cms-sitemap-page #settings{margin-top:14px}
@@ -45,4 +62,5 @@ body.cms-sitemap-page main,body.cms-workspace-page.cms-sitemap-page>main{padding
  .cms-sitemap-page #properties select{width:180px;max-width:65%}
  .cms-sitemap-page #properties input{width:180px;max-width:65%}
  .cms-sitemap-page #settings>.cms-sitemap-actions{padding-left:0;margin-top:18px}
+ .cms-sitemap-page .cms-baidu-push .cms-sitemap-actions{padding-left:0}
 }

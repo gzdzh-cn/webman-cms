@@ -40,7 +40,9 @@ $menus = [
         ['title' => '回收站', 'key' => \plugin\admin\app\controller\RecycleController::class, 'href' => '/web-admin/recycle/index', 'type' => 1, 'weight' => 95],
     ]],
     ['title' => '网站运营', 'key' => 'cms-site', 'icon' => 'layui-icon-website', 'type' => 0, 'weight' => 1000, 'children' => [
-        ['title' => '网站设置', 'key' => \plugin\admin\app\controller\WebsiteconfigController::class, 'href' => '/web-admin/websiteconfig/index', 'type' => 1, 'weight' => 100],
+        ['title' => '网站设置', 'key' => \plugin\admin\app\controller\WebsiteconfigController::class, 'href' => '/web-admin/websiteconfig/index', 'type' => 1, 'weight' => 100, 'children' => [
+            ['title' => '保存网站设置', 'key' => \plugin\admin\app\controller\WebsiteconfigController::class . '@save', 'type' => 2, 'weight' => 1],
+        ]],
         ['title' => '自定义变量', 'key' => \plugin\admin\app\controller\GlobalvariableController::class, 'href' => '/web-admin/globalvariable/index', 'type' => 1, 'weight' => 99],
         ['title' => '广告位置', 'key' => \plugin\admin\app\controller\AdpositionController::class, 'href' => '/web-admin/adposition/index', 'type' => 1, 'weight' => 98],
         ['title' => '广告轮播', 'key' => \plugin\admin\app\controller\AdController::class, 'href' => '/web-admin/ad/index', 'type' => 1, 'weight' => 97],
