@@ -1,8 +1,8 @@
-# 安装与部署
+# 部署与运维
 
 ## 源码运行
 
-在仓库根目录使用 PHP CLI 8.2 或更高版本、Composer 和 MySQL。源码运行需要相应 PHP 扩展，使用 Composer 核对安装环境。
+在仓库根目录准备 PHP CLI 8.2 或更高版本、Composer 和 MySQL。
 
 ```sh
 composer install --no-dev --prefer-dist
@@ -10,71 +10,76 @@ composer check-platform-reqs --no-dev
 php start.php start
 ```
 
-默认访问地址为 `http://127.0.0.1:8787/`，后台入口为 `/web-admin`。监听地址和 worker 数量由[部署配置](deployment-config-reference.md)控制。配置优先级、内嵌配置和二进制启动见[二进制构建与部署](binary-deployment.md)。
+默认访问地址为 `http://127.0.0.1:8787/`，后台入口为 `/web-admin`。全新源码包通过 [安装向导](installation.md) 初始化。部署预检可运行 `php webman cms:deployment --check --json`，源码版预检检查配置、目录、PHP 运行时及资源。
 
-## 新站安装
+## 部署配置
 
-使用带安装资料的源码包，访问 `/install` 完成环境检查、数据库预检和首次安装。需要导入示例数据、兼容 EyouCMS 或通过 CLI 安装时，按[安装说明](installation.md)选择模式并获取预检令牌。安装完成后收回运行账号对源码、配置文件及其父目录的写权限，按业务需要授予 `runtime/`、`uploads/` 和 `public/html/` 的访问权限。
+启动时依次查找 `config.yaml`、`config/config.yaml`、`config/manifest/config.yaml`，读取首个存在的 YAML。外部配置按键依次取本地 `.env`、显式进程环境、所选 YAML、程序默认值。空值、`false` 和 `0` 都是显式设置。可用 `CMS_CONFIG_FILE` 指定外置 YAML，或在进程环境用 `CMS_ENV_FILE` 指定环境文件。
 
-## 旧站状态迁移与切换
+修改 `server.listen`、`server.workers` 或 `app.debug` 后完整重启。监听可填整数端口，也可保留完整的 HTTP 监听地址。外置 Redis 和在线升级源在请求中重读当前选定文件。运行 `php webman cms:config` 查看脱敏后的有效值与来源。字段、环境变量和默认值见[配置定义](../app/cms/config/ConfigSchema.php)。
 
-1. 在应用外保存数据库一致备份、当前源码和私有配置、旧runtime持久状态、主题、上传与公开生成实体。保存记录数、业务标识和文件SHA清单；不要将备份放runtime或public。
-2. 核对目标配置、现有 `.env`／进程覆盖项及前缀。在隔离副本预演以下命令，检查迁移范围、UI冲突及来源SHA。
-3. 开发站切换时停止全部worker、定时器和其他数据库写入者；核验没有残留进程，再取最终备份与预演。
-4. 应用增量结构、旧状态迁移并登记已有站，核对全部来源已导入、数据库记录／对象hash、公开文件以及未改变的账号和业务数据。
-5. 验证新站后才删除旧路径、临时迁移来源及可重建runtime。保留外部回退资料，重启并复核前后台与生成状态。
+生产关闭调试。后台生成与推送默认共用任务进程，`performance.separate_task_processes: true` 可分离推送、生成和监控进程，重启后生效。未完成的任务沿数据库进度继续。
 
-```sh
-php webman cms:migrate --dry-run
-php webman cms:state-migrate --source=/absolute/private/legacy-runtime
-# 以下仅在已停机并核验目标后执行
-php webman cms:migrate --apply
-php webman cms:state-migrate --source=/absolute/private/legacy-runtime --apply --register-installed
-php webman cms:state-migrate --source=/absolute/private/legacy-runtime
-```
+## 二进制部署
 
-`cms:state-migrate` 不删除源文件。相同来源重复执行跳过；已迁移来源字节变化会拒绝覆盖数据库。旧可视化文件独有值和冲突按原文件优先行为入库，差异及覆盖前值保留在数据库。源快照、manifest与对象不一致时停止，不以自动补文件掩盖问题。
-
-## 停机清理缓存
-
-**此流程只适用于已完成上述迁移的版本。** 旧部署应先完成状态迁移。
+构建、平台选择及启动器参数见 [BUILD.md](../BUILD.md)。二进制自带 PHP 和 Composer 依赖，需接入已安装数据库。将可执行文件放在部署根目录，按需提供固定位置的外置 YAML、主题和同版系统资源。内嵌 YAML 采用内置值与程序默认值，修改需重新构建。内嵌 `public` 或 `template` 时整根优先，系统资源由 `build.embed_admin_assets` 独立控制。上传、运行时和受管生成 HTML 保存在程序目录下的外部目录中。
 
 ```sh
-php start.php stop
-# 确认全部 worker 及其他任务进程已停止
-php webman cms:cache-clear --all
-php start.php start
+./cms cms:deployment --check
+./cms start
 ```
 
-缓存清理命令只清理已登记缓存，`--all` 另清本站文件会话。工具检查本部署PID和遗留持久状态，但不能代替操作者确认所有外部进程停机。启动和首次访问幂等重建目录；需要重新登录，旧日志不恢复。数据库内任务、manifest、SHA对象、归属、可视化和限流状态保留；public/html、模板和附件不动，不要求重新生成静态页面。
+独立后台使用 `./cms start -d`。宝塔“其他项目”使用前台启动命令，工作目录登记为二进制所在目录。systemd 使用前台进程和 `server.process_manager: systemd`，由 systemd 管理重启。
 
-## 主题、上传和代理
+## 反向代理与访问权限
 
-主题为`template/<theme>/pc|mobile`，数据库web_tpl_theme优先于CMS_THEME。迁移主题及皮肤原字节，不跨主题静默补页。上传实体固定为根目录 uploads，旧/upload、/uploads及/public别名由兼容层保留，不改数据库URL。迁移同名资源先核对SHA，不静默覆盖；不创建根目录upload或public/upload。
-
-内置HTM在私有app/view/cms/system。模板源、PHP、配置、docs、安装SQL及runtime不可公开。公开生成HTML固定在public/html，URL的/html显示开关不改变实体目录，手机文件在__mobile。
-
-受管HTML须回Webman检查状态、模式、设备、签名和hash。以下为全量代理示例，实际替换端口、TLS和部署前缀：
+将站点发布到域名根路径，所有请求代理至 Webman。下面是代理段落，按实际部署替换监听端口并配置域名和 TLS。
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8787;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
 ```
 
-不能用try_files直接输出受管HTML，也不承诺整站脱离Webman运行。备份和迁移应将数据库与公开实体保持一致；只复制public不能恢复发布归属和任务。外来、人工修改文件继续受hash保护。
+生产使用独立的部署和服务账号。源码、依赖及私有配置由部署账号管理，服务账号按需写入 `runtime/`、`uploads/`、`public/html/` 及授权编辑的主题。源码、模板、配置、安装 SQL、运行日志和 `docs/` 均属私有内容。受管 HTML 由 Webman 校验发布记录、站点签名和文件摘要，代理不得通过 `try_files` 直出。封锁私有路径的规则见 [Nginx 配置示例](../app/cms/resources/deployment/security-nginx.conf)。
 
-## 回退与独立部署工具
+## 迁移已有站点与回退
 
-切换前保留完整外部快照。需要回退时先停新worker及写入，按同一快照恢复原代码／配置、数据库、旧持久runtime和匹配public/html，再核对记录数与SHA并启动原版本；不要将旧runtime整体覆盖到仍运行的新版本。切换后若已产生新业务写入，先备份并评估差异，不能直接用旧库回滚丢失用户数据。
-
-部署预检使用PHP命令，不访问数据库、不创建副本、不启动服务或占用端口：
+1. 在项目外备份数据库、原版本代码和私有配置、旧持久状态、主题、上传及 `public/html/`。记录核对用的记录数和文件 SHA。
+2. 在隔离副本核对目标数据库、前缀和配置覆盖项，预演以下命令。切换时停止全部 worker、定时任务和其他写入者，补取最终备份再应用。
+3. 核对业务记录、账号、旧持久状态和对应的生成文件，启动后实测前后台。上传实体迁至根 `uploads/`，先比对同名文件，保留既有 URL 的兼容映射。
 
 ```sh
-php webman cms:deployment --check --json
+php webman cms:migrate --dry-run
+php webman cms:state-migrate --source=/absolute/private/legacy-runtime
+# 停写并核实来源与目标后执行
+php webman cms:migrate --apply
+php webman cms:state-migrate --source=/absolute/private/legacy-runtime --apply --register-installed
+php webman cms:state-migrate --source=/absolute/private/legacy-runtime
 ```
 
-它汇总统一配置校验、目录权限、PHP运行时和资源完整性检查。新安装、二进制及独立部署按[当前部署说明](binary-deployment.md)操作。
+`cms:state-migrate` 用于仍有旧持久 runtime 的站点，重复迁移同一来源会跳过，内容变化须复核。旧 runtime 作为独立迁移来源备份。需要回退时先停新版本和写入，再按同一批快照恢复原代码、配置、数据库、旧持久状态及生成实体。若切换后已有新业务写入，先备份并核对差异。
+
+## 缓存与会话
+
+在后台「基本设置 → 核心设置 → 网站模式」选择 runtime（`1`）或 Redis（`3`）。Redis 配置使用所选私有 YAML 的 `redis` 区段或 `CMS_REDIS_*` 环境变量，源码需启用 PHP Redis 扩展。用 `php webman cms:cache-mode --check` 验证连接。切入或切出 Redis 会使本站会话失效。Redis 缓存故障时使用数据库和内存编译，会话故障返回 503。
+
+停掉本站全部 worker 后执行 `php webman cms:cache-clear` 清理已登记缓存。添加 `--all` 同时使本站会话失效并清理本站文件会话。两者均保留日志、PID、状态控制文件和业务数据。生成 HTML、主题与上传仍按各自路径管理。
+
+## 数据库备份与恢复
+
+`php webman cms:database-backup create` 将受支持的 InnoDB 表备份到项目父目录下的站点专属私有目录。备份前确认表结构受支持，并为分卷、暂存表和恢复前镜像预留空间。主题、上传及生成文件另行备份。
+
+使用 `cms:database-backup preview --id=备份ID` 核对目标及摘要，停掉外部写入者后用 `restore --id=任务令牌 --apply` 执行。中断时用同一任务的 `status --id=任务令牌` 检查，再沿原任务恢复。已发布后如需回退，先用 `rollback --id=任务令牌` 预演。出现后续写入或摘要变化时应先核对差异。
+
+## 在线升级与发布
+
+超级管理员可在工作台打开升级窗口，选择 Gitee（默认）、GitHub 或自定义 HTTPS 源。在线执行适用于独立进程和 `cms:container`，systemd 部署使用维护窗口更新。运行账号需独占并可写项目父目录下的本站 `.cms-upgrades-<站点摘要>/`，目录权限为 `0700`，摘要为站点绝对根路径 SHA-256 的前 20 位。
+
+升级任务会校验发布包、备份旧文件、切换并确认新 worker 就绪。中断后使用 `php webman cms:update status --id=任务ID` 检查，必要时用 `cms:update recover --id=任务ID` 恢复原任务。程序无法启动时，按任务备份里的私有执行器和恢复记录处理。
+
+维护者用同版本的完整源码、锁定依赖及构建产物执行 `php webman cms:release pack`。在发布端使用 `cms:release publish` 上传草稿或预览版，发布说明通过 `--notes /absolute/path/to/release-notes.md` 提供。核对附件与 SHA-256 后再用 `cms:release finalize` 正式发布。站点配置、上传、数据库和私有任务记录应留在部署环境。

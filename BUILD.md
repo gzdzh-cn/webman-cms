@@ -224,7 +224,7 @@ YAML 不强制为 `600`：原有 `400`、`600`、`640`、`660` 均可使用，�
 
 `cms:deployment --check`、`cms:config --check` 等检查命令保持只读，不自动改权限。请用实际服务账号启动；程序无法替其他文件所有者修改权限，也无法绕过只读挂载或 ACL。失败会提示具体路径，启动失败仍写入 `runtime/logs/bootstrap.log`。二进制本身在执行前就必须有执行权限，初次部署缺失时需先 `chmod +x cms`。
 
-站点响应应经过 Webman。Nginx 与 CMS 使用同一运行账号时，仍需配置 [代理与私有文件访问规则](docs/security-hardening.md)。
+站点响应应经过 Webman。Nginx 与 CMS 使用同一运行账号时，仍需配置 [代理与私有文件访问规则](docs/deployment.md#反向代理与访问权限)。
 
 其他只读检查命令：
 
@@ -262,4 +262,4 @@ docker stop webman-cms-arm64
 docker start webman-cms-arm64
 ```
 
-构建、配置及升级规则见 [二进制构建与部署](docs/binary-deployment.md)。
+构建、配置及升级规则见 [二进制部署](docs/deployment.md#二进制部署)。

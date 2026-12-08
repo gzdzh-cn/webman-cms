@@ -2,7 +2,7 @@
 
 基于 Webman 重构 EyouCMS 1.7.7 企业官网，兼容受支持的原模板标签、业务 ID 与资源 URL。支持文章、单页、展示产品、栏目、表单、多语言、模板管理及 SEO；会员和商城交易不在范围内。
 
-模板在安装和启用前会进行兼容检查。迁移前请用实际主题验证 PC 和手机页面、自定义字段、角色权限和富文本编辑。支持范围见[模板模式](docs/eyoucms/template-modes.md)与[安全说明](docs/security-hardening.md)。
+模板在安装和启用前会进行兼容检查。迁移前请用实际主题验证 PC 和手机页面、自定义字段、角色权限和富文本编辑。支持范围见[模板模式](docs/templates.md#模板模式)与[安全说明](docs/deployment.md#反向代理与访问权限)。
 
 ## 后台截图演示
 
@@ -58,12 +58,12 @@ webman-cms/
 └── start.php                 源码启动入口
 ```
 
-完整职责与路径映射见[架构说明](docs/architecture.md)。
+完整职责与路径映射见[架构说明](docs/development.md#目录职责)。
 
 ## 项目文档
 
 - [文档目录](docs/README.md)
-- [EyouCMS 标签兼容指引](docs/eyoucms/labels.md)
+- [主题与 EyouCMS 标签](docs/templates.md)
 - [开发协作规范](AGENTS.md)
 
 ## 许可
