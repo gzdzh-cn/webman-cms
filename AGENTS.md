@@ -28,7 +28,7 @@
 | `public/html/` | 受管生成 HTML；不混入模板源、源码、配置或测试产物。 |
 | `runtime/` | 可重建的缓存、会话、日志、运行控制及必要锁；具体写入遵守缓存模式。 |
 | `install/` 或可信记录指定的 `install_<12位小写字母>/` | 安装前后两种状态，不能为运行重建第二份安装资料；初始 SQL 随安装资料封存。 |
-| `docs/` | 开发说明、交接和验收记录，不参与运行。 |
+| `docs/` | 对外维护的项目指南和后台截图，不参与运行。 |
 | `support/`、`vendor/` | Webman 支持层与 Composer 锁定依赖；不直接修改 vendor。 |
 
 - 根目录仅保留上述职责目录、Webman 标准入口及必要项目文件；不得新建根 data/resources/scripts/sql、app/admin、plugin/admin，或通过软链接恢复旧布局。
@@ -70,10 +70,5 @@
 
 ## 按需文档与维护方式
 
-- 架构：[目录与运行架构](docs/architecture.md)；资源：[维护规则](docs/resource-maintenance.md)、[统一目录验收](docs/unified-system-assets-acceptance.md)。
-- 安装：[安装说明](docs/installation.md)、[FORMAT3策略](docs/install-policy-v3-acceptance.md)、[续装恢复](docs/install-resume-acceptance.md)、[源码包](docs/source-package.md)。
-- 缓存/配置：[Redis](docs/redis-cache.md)、[配置规则](docs/php-configuration-acceptance.md)；安全：[安全边界](docs/security-hardening.md)。
-- 模板：[常用语法验收](docs/eyoucms/template-syntax-acceptance-20261110.md)；后台：[UI规范](docs/backend-ui-guide.md)；多语言：[维护说明](docs/multilingual.md)。
-- 交接与待办：[当前交接](docs/eyoucms/current-handoff.md)、[路线图](docs/eyoucms/roadmap.md)、[验收缺口](docs/eyoucms/acceptance-gaps.md)。历史描述不构成当前环境状态或操作授权。
-- 本文件只在长期规则变化时更新，直接修改对应条目；修复经过、测试数量、部署时间和临时分工写入交接或专项验收，不再逐次追加到文件顶部。
-- 精简前全文见[历史快照](docs/agents-history-20261110.md)，仅供追溯，不作为现行指令，不要求每次任务读取。
+- 参阅[项目文档目录](docs/README.md)，按任务选择安装与续装、配置与部署、模板兼容、后台交互或运维指南。
+- 本文件只在长期规则变化时更新，直接修改对应条目。修复经过、测试数据、部署时间、交接和验收证据存于仓库外的项目工作记录。历史描述不构成当前环境状态或操作授权。

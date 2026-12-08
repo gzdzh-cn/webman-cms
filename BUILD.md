@@ -2,8 +2,6 @@
 
 以下命令在项目根目录执行。`php` 应为 PHP 8.2 或更高版本；源码环境需要安装 `composer.lock` 锁定的依赖。构建及维护无需 Node、Python 或 CMS key。
 
-本机 PHP 路径为 `/Users/lizheng/Library/FlyEnv/env/php/bin/php`；如果终端默认 PHP 版本不符，将命令中的 `php` 替换为该完整路径。
-
 ## 1. 源码启动
 
 ```sh
@@ -70,8 +68,6 @@ php webman cms:build-bin > build-result.json 2> build-progress.log
 
 使用 `--quiet` 可关闭常规进度输出。已经启动的旧构建继续使用其已加载代码，新增进度从下一次构建生效。
 
-此次进度功能的实际验证范围见 [构建终端进度验收](docs/build-progress-acceptance.md)。
-
 也可在所选 YAML 中设置默认构建参数：
 
 ```yaml
@@ -134,8 +130,6 @@ bin/
 平台目录固定为 `cms-<平台>`，例如 `cms-linux-x86_64`，重复构建自动整体替换对应目录。所有目标构建成功后才发布，发布失败会恢复此前产物；其他平台目录和运行时缓存保留。输出根目录的 `.cms-publish.lock` 用于避免并发发布冲突。
 
 版本号仍由 UTC 时间戳和打包输入摘要组成，保存在发布摘要和二进制内部，不拼入目录名。历史带版本号目录不自动清理。
-
-覆盖、回退及并发发布的实际验证见 [固定构建目录验收](docs/fixed-build-output-acceptance.md)。
 
 ## 3. 二进制部署目录
 
@@ -230,7 +224,7 @@ YAML 不强制为 `600`：原有 `400`、`600`、`640`、`660` 均可使用，�
 
 `cms:deployment --check`、`cms:config --check` 等检查命令保持只读，不自动改权限。请用实际服务账号启动；程序无法替其他文件所有者修改权限，也无法绕过只读挂载或 ACL。失败会提示具体路径，启动失败仍写入 `runtime/logs/bootstrap.log`。二进制本身在执行前就必须有执行权限，初次部署缺失时需先 `chmod +x cms`。
 
-文件权限不能代替 Nginx 的私有文件访问限制，尤其 Nginx 与 CMS 使用同一运行账号时。站点响应应经过 Webman，禁止 Nginx 直接提供配置文件；示例见 [代理与权限说明](docs/security-hardening.md)。权限功能实际验证范围见 [启动权限验收](docs/binary-permissions-acceptance.md)。
+站点响应应经过 Webman。Nginx 与 CMS 使用同一运行账号时，仍需配置 [代理与私有文件访问规则](docs/security-hardening.md)。
 
 其他只读检查命令：
 
@@ -268,4 +262,4 @@ docker stop webman-cms-arm64
 docker start webman-cms-arm64
 ```
 
-详细构建、配置及升级规则见 [二进制构建与部署](docs/binary-deployment.md)，实际平台验收范围见 [资源与构建重构验收](docs/binary-resource-refactor-acceptance.md)。
+构建、配置及升级规则见 [二进制构建与部署](docs/binary-deployment.md)。

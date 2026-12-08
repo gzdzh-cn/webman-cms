@@ -2,42 +2,69 @@
 
 基于 Webman 重构 EyouCMS 1.7.7 企业官网，兼容受支持的原模板标签、业务 ID 与资源 URL。支持文章、单页、展示产品、栏目、表单、多语言、模板管理及 SEO；会员和商城交易不在范围内。
 
-2026-11-07：开发站 8787 已完成本轮停机迁移并重启，新架构已运行。旧状态已逐项核验入库，整个 runtime 已清除并自动重建；8793 保留副本未改动、未同步。迁移后 HTTP 复查与当前管理员登录后的主要页面读取、筛选和打开／返回验收已通过。本轮架构迁移验收完成；未扩大为全部角色、业务写入或 EyouCMS 严格兼容验收。
+模板在安装和启用前会进行兼容检查。迁移前请用实际主题验证 PC 和手机页面、自定义字段、角色权限和富文本编辑。支持范围见[模板模式](docs/eyoucms/template-modes.md)与[安全说明](docs/security-hardening.md)。
 
-当前安全边界：业务插件市场与运行时加载、可视化编辑和通过 Web 生成 PHP 代码均已关闭；`plugin\admin` 只是保留的后台兼容身份。模板在安装和启用前扫描，企业官网模板中的不支持内容会阻止启用；旧会员／支付页面的问题仅提示，访问时仍受模板安全策略限制。历史数据保留。Composer 框架依赖及其配置继续使用。
+## 后台截图演示
+
+截图使用 Webman CMS 内置的企业示例数据。点击图片查看原图。
+
+| 后台界面 | 后台界面 |
+| --- | --- |
+| **后台登录**<br>[![后台登录](docs/screenshots/admin/01-login.png)](docs/screenshots/admin/01-login.png) | **工作台**<br>[![工作台](docs/screenshots/admin/02-dashboard.png)](docs/screenshots/admin/02-dashboard.png) |
+| **栏目管理**<br>[![栏目管理](docs/screenshots/admin/03-categories.png)](docs/screenshots/admin/03-categories.png) | **文章管理**<br>[![文章管理](docs/screenshots/admin/04-articles.png)](docs/screenshots/admin/04-articles.png) |
+| **文章编辑**<br>[![文章编辑](docs/screenshots/admin/05-article-editor.png)](docs/screenshots/admin/05-article-editor.png) | **内容模型**<br>[![内容模型](docs/screenshots/admin/06-content-models.png)](docs/screenshots/admin/06-content-models.png) |
+| **自定义字段**<br>[![自定义字段](docs/screenshots/admin/07-custom-fields.png)](docs/screenshots/admin/07-custom-fields.png) | **TAG 管理**<br>[![TAG 管理](docs/screenshots/admin/08-tags.png)](docs/screenshots/admin/08-tags.png) |
+| **常见问题**<br>[![常见问题](docs/screenshots/admin/09-faq.png)](docs/screenshots/admin/09-faq.png) | **产品参数**<br>[![产品参数](docs/screenshots/admin/10-product-parameters.png)](docs/screenshots/admin/10-product-parameters.png) |
+| **网站设置**<br>[![网站设置](docs/screenshots/admin/11-website-settings.png)](docs/screenshots/admin/11-website-settings.png) | **导航管理**<br>[![导航管理](docs/screenshots/admin/12-navigation.png)](docs/screenshots/admin/12-navigation.png) |
+| **广告轮播**<br>[![广告轮播](docs/screenshots/admin/13-ads.png)](docs/screenshots/admin/13-ads.png) | **SEO 设置**<br>[![SEO 设置](docs/screenshots/admin/14-seo.png)](docs/screenshots/admin/14-seo.png) |
+| **静态生成**<br>[![静态生成](docs/screenshots/admin/15-static-generation.png)](docs/screenshots/admin/15-static-generation.png) | **Sitemap**<br>[![Sitemap](docs/screenshots/admin/16-sitemap.png)](docs/screenshots/admin/16-sitemap.png) |
+| **网站模板**<br>[![网站模板](docs/screenshots/admin/17-themes.png)](docs/screenshots/admin/17-themes.png) | **模板文件**<br>[![模板文件](docs/screenshots/admin/18-template-files.png)](docs/screenshots/admin/18-template-files.png) |
+| **附件管理**<br>[![附件管理](docs/screenshots/admin/19-attachments.png)](docs/screenshots/admin/19-attachments.png) | **表单管理**<br>[![表单管理](docs/screenshots/admin/20-forms.png)](docs/screenshots/admin/20-forms.png) |
+| **留言管理**<br>[![留言管理](docs/screenshots/admin/21-guestbook.png)](docs/screenshots/admin/21-guestbook.png) | **多语言管理**<br>[![多语言管理](docs/screenshots/admin/22-languages.png)](docs/screenshots/admin/22-languages.png) |
+| **管理员列表**<br>[![管理员列表](docs/screenshots/admin/23-administrators.png)](docs/screenshots/admin/23-administrators.png) | **角色权限**<br>[![角色权限](docs/screenshots/admin/24-role-permissions.png)](docs/screenshots/admin/24-role-permissions.png) |
 
 ## 启动与安装
 
 构建二进制、源码启动、二进制启动及 Docker ARM64 命令见根目录 [构建与启动说明](BUILD.md)。
 
-运行需要 PHP ≥ 8.2、Composer 锁定依赖和 MySQL。本机显式使用以下 PHP，避免 shell 默认旧版本：
+运行需要 PHP 8.2 或更高版本、通过 Composer 安装的锁定依赖和 MySQL。请在仓库根目录启动。
 
 ```sh
-cd /Volumes/disk/site/php/dzhcms/dzhcms002/webman-cms
-/Users/lizheng/Library/FlyEnv/env/php/bin/php start.php start
+php start.php start
 ```
 
-开发站为 `http://127.0.0.1:8787/`，后台为 `/web-admin`。新站通过 `/install` 安装，默认空站，由安装者设置管理员账号和密码；已有站使用迁移流程，禁止重新导入基线覆盖。部署、停机迁移和缓存清理见[部署说明](docs/deployment.md)与[数据库说明](docs/database.md)。
+默认访问地址为 `http://127.0.0.1:8787/`，后台为 `/web-admin`。使用带安装资料的源码包时，新站通过 `/install` 安装，默认空站，由安装者设置管理员账号和密码。现有站点按[部署说明](docs/deployment.md)迁移。安装预检和数据策略见[安装说明](docs/installation.md)。
 
 ## 目录约定
 
-- `app/cms/` 集中业务、标签兼容、安装、维护和私有资源；框架接入层及后台视图集中维护；业务插件不再加载。
-- `template/<主题>/pc|mobile/` 保存原版主题，官方默认主题为 `default`。
-- `public/uploads/` 保存上传实体，兼容旧 URL；`public/html/` 专放生成 HTML。
-- `install/` 保存安装页面、资源及初始 SQL，安装完成可删除；后续升级代码在 `app/cms/database/`。
-- `runtime/` 在状态迁移完成后可停机整删，启动自动重建；会话失效，业务与发布状态在数据库中保留。
-- `docs/` 不参与运行；`.git` 留在项目内，运行版本不受旧 10MB 源码包限制。
+```text
+webman-cms/
+├── app/
+│   └── cms/                  CMS 核心业务
+│       ├── admin/            后台控制器、权限与视图
+│       ├── database/         数据库升级
+│       └── resources/        系统资源与后台静态资源
+├── config/                   框架与部署配置
+├── docs/                     文档与后台截图
+├── install/                  源码安装包中的安装页面与初始 SQL
+├── public/
+│   └── html/                 生成的静态页面
+├── runtime/                  运行时缓存与日志
+├── support/                  Webman 支持层
+├── template/
+│   ├── webman-default/       Webman 主题，含 PC 和手机模板
+│   └── eyoucms-default/      EyouCMS 兼容主题，含 PC 和手机模板
+├── uploads/                  上传文件
+└── start.php                 源码启动入口
+```
 
-根目录不再保留 `data`、`resources`、`scripts`、`sql`。完整职责与路径映射见[架构说明](docs/architecture.md)。
+完整职责与路径映射见[架构说明](docs/architecture.md)。
 
-## 开发与验收
+## 项目文档
 
-- [协作规范](AGENTS.md)、[维护与外部归档](docs/maintenance-archive.md)。
-- [离线标签手册](docs/eyoucms/labels.md)、[六阶段路线](docs/eyoucms/roadmap.md)。
-- [当前交接](docs/eyoucms/current-handoff.md)、[剩余验收项](docs/eyoucms/acceptance-gaps.md)。
-- [历史源码包与资源恢复](docs/source-package.md)。
-
-已有企业官网及具名模板的有限验收不代表全部官方主题完全兼容。T17、部分权限与富文本边界、未提供主题和最终综合回归继续开放。8793 保留副本独立管理，开发修改不自动发布。
+- [文档目录](docs/README.md)
+- [EyouCMS 标签兼容指引](docs/eyoucms/labels.md)
+- [开发协作规范](AGENTS.md)
 
 ## 许可
 

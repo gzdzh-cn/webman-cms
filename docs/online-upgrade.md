@@ -27,7 +27,7 @@ php webman cms:release pack --output /private/releases/1.0.7-full \
 上传和正式发布是两个独立操作，凭据只在发布端环境变量中提供：
 
 ```sh
-php webman cms:release publish --output /private/releases/1.0.7-full --notes /absolute/project/docs/release-1.0.7.md
+php webman cms:release publish --output /private/releases/1.0.7-full --notes /absolute/path/to/release-notes.md
 # 默认 Gitee：publish 创建预览版，核对说明与附件后显式转为正式版：
 php webman cms:release finalize --id 123456789
 # GitHub 镜像使用相同包，明确指定发布中心：

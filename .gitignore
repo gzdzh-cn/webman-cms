@@ -68,8 +68,7 @@
 !/uploads/**/*.tar.bz2
 !/uploads/**/*.tar.xz
 
-# Local documentation and additional themes.
-/docs/
+# Additional themes.
 /template/*
 !/template/eyoucms-default/
 !/template/webman-default/
