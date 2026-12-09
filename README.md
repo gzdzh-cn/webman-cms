@@ -63,6 +63,7 @@ webman-cms/
 ## 项目文档
 
 - [文档目录](docs/README.md)
+- [数据库结构与维护](docs/database.md)
 - [主题与 EyouCMS 标签](docs/templates.md)
 - [开发协作规范](AGENTS.md)
 
