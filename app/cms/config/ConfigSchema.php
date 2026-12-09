@@ -33,6 +33,8 @@ final class ConfigSchema
             'database.pool.wait_timeout'=>[3,'DB_POOL_WAIT_TIMEOUT','int',1,3600],
             'database.pool.idle_timeout'=>[60,'DB_POOL_IDLE_TIMEOUT','int',1,86400],
             'database.pool.heartbeat_interval'=>[50,'DB_POOL_HEARTBEAT_INTERVAL','int',1,86400],
+            'cache.file_max_bytes'=>[64 * 1048576,'CMS_CACHE_FILE_MAX_BYTES','int',1048576,512 * 1048576],
+            'cache.redis_max_bytes'=>[32 * 1048576,'CMS_CACHE_REDIS_MAX_BYTES','int',1048576,512 * 1048576],
             'redis.host'=>['127.0.0.1','CMS_REDIS_HOST','string'],
             'redis.port'=>[6379,'CMS_REDIS_PORT','int',1,65535],
             'redis.username'=>['','CMS_REDIS_USERNAME','string'],

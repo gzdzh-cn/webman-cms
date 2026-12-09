@@ -19,7 +19,17 @@ final class RuntimeFiles
         if (is_link($path) || (file_exists($path) && !is_file($path))) throw new RuntimeException('缓存路径不能是链接或特殊文件');
     }
 
-    public static function read(string $path): ?string
+    public static function read(string $path, int $limit = self::MAX_BYTES + 4096): ?string
+    {
+        return self::readBytes($path, $limit, false);
+    }
+
+    public static function readPrefix(string $path, int $limit): ?string
+    {
+        return self::readBytes($path, $limit, true);
+    }
+
+    private static function readBytes(string $path, int $limit, bool $prefix): ?string
     {
         self::path($path);
         if (!is_file($path)) return null;
@@ -28,13 +38,14 @@ final class RuntimeFiles
         try {
             $stat = fstat($handle);
             if (!$stat || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1
-                || $stat['size'] > self::MAX_BYTES + 4096) return null;
-            $raw = stream_get_contents($handle, self::MAX_BYTES + 4097);
-            return is_string($raw) && strlen($raw) <= self::MAX_BYTES + 4096 ? $raw : null;
+                || (!$prefix && $stat['size'] > $limit)) return null;
+            $raw = stream_get_contents($handle, $prefix ? $limit : $limit + 1);
+            return is_string($raw) && strlen($raw) <= $limit ? $raw : null;
         } finally { fclose($handle); }
     }
 
-    public static function write(string $path, string $bytes): void
+    /** An optional admission check runs against the flushed file before atomic publication. */
+    public static function write(string $path, string $bytes, ?callable $admit = null): void
     {
         self::path($path);
         $temporary = dirname($path) . '/.secure-' . bin2hex(random_bytes(24));
@@ -49,6 +60,10 @@ final class RuntimeFiles
                 $offset += $written;
             }
             if (!fflush($handle)) throw new RuntimeException('缓存写入失败');
+            if ($admit !== null) {
+                $stat = fstat($handle);
+                if (!$stat || !$admit($stat)) return;
+            }
             fclose($handle); $handle = null;
             self::path($path);
             if (!rename($temporary, $path)) throw new RuntimeException('缓存发布失败');

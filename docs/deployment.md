@@ -68,7 +68,19 @@ php webman cms:state-migrate --source=/absolute/private/legacy-runtime
 
 在后台「基本设置 → 核心设置 → 网站模式」选择 runtime（`1`）或 Redis（`3`）。Redis 配置使用所选私有 YAML 的 `redis` 区段或 `CMS_REDIS_*` 环境变量，源码需启用 PHP Redis 扩展。用 `php webman cms:cache-mode --check` 验证连接。切入或切出 Redis 会使本站会话失效。Redis 缓存故障时使用数据库和内存编译，会话故障返回 503。
 
-停掉本站全部 worker 后执行 `php webman cms:cache-clear` 清理已登记缓存。添加 `--all` 同时使本站会话失效并清理本站文件会话。两者均保留日志、PID、状态控制文件和业务数据。生成 HTML、主题与上传仍按各自路径管理。
+本站可重建缓存的默认预算为文件 64 MiB、Redis 32 MiB。每种存储将预算平均分给 32 个固定分区，每区最多 128 项。分区写入时先清理过期条目，空间不足时从最早写入的条目开始淘汰。默认有效期 1 小时，显式有效期上限 24 小时。单项超过 512 KiB 时，后续请求按需重建。请求内复用缓存最多保留 256 项、2 MiB 载荷。
+
+文件缓存按已发布文件的磁盘分配量计费，目录、锁和写入暂存另占空间。Redis 按内容加每项 256 字节的索引等开销计费，实例的会话、分配器和其他应用另占内存。Redis 账号需要对本站缓存键及探测键执行 `EVAL` 和脚本内的 `HGET`、`HLEN`、`HSET`、`HDEL`、`DEL`、`EXPIRE`，以及原有会话和探测操作。
+
+需要调整预算时，可在选定的 YAML 中配置字节数，或设置 `CMS_CACHE_FILE_MAX_BYTES` 和 `CMS_CACHE_REDIS_MAX_BYTES`。支持 1 至 512 MiB，完整重启生效。缩减后的分区在写入或巡检时回收，闲置 Redis 分区按有效期过期。
+
+```yaml
+cache:
+  file_max_bytes: 67108864
+  redis_max_bytes: 33554432
+```
+
+升级前的文件缓存和新分区可在维护窗口清理。停掉本站全部 worker 后执行 `php webman cms:cache-clear`，再按原方式启动。普通清理保留会话，添加 `--all` 会使本站会话失效并清理本站文件会话。既有 Redis 缓存键按各自有效期自然退出。日志、PID、状态控制文件、业务数据、生成 HTML、主题和上传文件继续保留。
 
 ## 数据库备份与恢复
 

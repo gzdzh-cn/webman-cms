@@ -15,7 +15,7 @@ final class CacheStorage
         $policy = CachePolicy::snapshot();
         $identity = [\app\cms\template\TemplateMode::current(), \app\cms\template\TemplateDialect::VERSION, \app\cms\template\TemplateCapabilities::COMPILE_VERSION, \app\cms\template\TemplateMode::siteSignature(), $path];
         $generation = CachePolicy::cacheGeneration();
-        return 'storage-v2:' . $policy['namespace'] . ':' . $generation . ':' . hash('sha256', serialize($identity));
+        return 'storage-v3:' . $policy['namespace'] . ':' . $generation . ':' . hash('sha256', serialize($identity));
     }
     private static function memory(): MemoryStorage
     {
@@ -23,7 +23,11 @@ final class CacheStorage
         if (!$memory instanceof MemoryStorage) Context::set('cms.cache.memory', $memory = new MemoryStorage());
         return $memory;
     }
-    private static function store(): StorageInterface { return CachePolicy::isRedis() ? new RedisStorage() : new FileStorage(); }
+    private static function store(): StorageInterface
+    {
+        $policy = CachePolicy::snapshot();
+        return $policy['mode'] === '3' ? new RedisStorage($policy['namespace']) : new FileStorage();
+    }
     private static function failed(): bool { return (bool)Context::get('cms.cache.redis.failed'); }
     private static function failure(bool $mutation): void
     {
@@ -69,6 +73,5 @@ final class CacheStorage
         $epochs = CachePolicy::rotate();
         \Webman\Context::set('cms.cache.generation', $epochs['cache_generation']);
         Context::set('cms.cache.memory', new MemoryStorage());
-        if (!CachePolicy::isRedis()) (new FileStorage())->collect();
     }
 }

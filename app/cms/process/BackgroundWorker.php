@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace app\cms\process;
 
 use app\cms\CmsContext;
+use app\cms\Paths;
+use app\cms\cache\{CacheLimits, CachePolicy, FileStorage};
 use app\cms\service\{BaiduPushScheduleService,StaticGenerationService,SitemapService};
 use Workerman\Timer;
 use Webman\Context;
@@ -14,6 +16,8 @@ class BackgroundWorker
     private bool $stopping = false;
     private TaskScheduler $scheduler;
     private int $observed;
+    private int $cachePartition = 0;
+    private int $nextCacheSweep = 0;
 
     public function __construct(private string $role = 'all')
     {
@@ -44,6 +48,16 @@ class BackgroundWorker
             if ($this->stopping) return;
             $busy = false;
             try { $busy = $this->scheduler->turn(); } catch (\Throwable) { $this->warning(); }
+            if ($this->role !== 'push' && time() >= $this->nextCacheSweep) {
+                $this->nextCacheSweep = time() + 5;
+                if (is_dir(Paths::runtime(FileStorage::DIRECTORY))) {
+                    $this->unit(function (): bool {
+                        if (!CachePolicy::isRedis()) (new FileStorage())->collect($this->cachePartition);
+                        return false;
+                    });
+                    $this->cachePartition = ($this->cachePartition + 1) % CacheLimits::PARTITIONS;
+                }
+            }
             $this->schedule($busy ? 0.01 : 1);
         }, [], false);
     }

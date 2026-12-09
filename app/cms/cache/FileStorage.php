@@ -1,36 +1,143 @@
 <?php
 declare(strict_types=1);
 namespace app\cms\cache;
+
+use app\cms\Paths;
 use app\cms\security\RuntimeFiles;
+
 final class FileStorage implements StorageInterface
 {
-    private function path(string $key): string { return \app\cms\Paths::runtime('cms/cache-store/' . hash('sha256', $key) . '.cache'); }
+    public const DIRECTORY = 'cms/cache-store/v3';
+    private const HEADER_BYTES = 29;
+
+    private function directory(int $partition): string
+    {
+        return Paths::runtime(self::DIRECTORY . sprintf('/%02d', $partition));
+    }
+
+    private function path(string $digest): string
+    {
+        return $this->directory(CacheLimits::partition($digest)) . '/' . $digest . '.cache';
+    }
+
     public function read(string $key): ?string
     {
-        $raw = RuntimeFiles::read($this->path($key));
-        if ($raw === null || !str_contains($raw, "\n")) return null;
-        [$expires, $bytes] = explode("\n", $raw, 2);
-        if (!ctype_digit($expires) || ((int)$expires > 0 && (int)$expires <= time())) { $this->remove($key); return null; }
-        return $bytes;
+        $path = $this->path(hash('sha256', $key));
+        if (!is_file($path)) return null;
+        $raw = RuntimeFiles::read($path, CacheLimits::ENTRY_BYTES + self::HEADER_BYTES);
+        $header = self::header($raw);
+        if ($header === null || $header['expires'] <= time()) return null;
+        // A lock-free reader must not delete a fresh atomic replacement.
+        return substr($raw, self::HEADER_BYTES);
     }
+
     public function write(string $key, string $bytes, int $ttl = 0): void
     {
-        RuntimeFiles::write($this->path($key), (time() + ($ttl > 0 ? $ttl : 86400)) . "\n" . $bytes);
-        if (random_int(1, 100) === 1) $this->collect();
+        $digest = hash('sha256', $key);
+        $path = $this->path($digest);
+        $limit = CacheLimits::partitionBytes('file');
+        $admissible = strlen($bytes) <= CacheLimits::ENTRY_BYTES && strlen($bytes) + self::HEADER_BYTES <= $limit;
+        $this->locked(CacheLimits::partition($digest), $admissible, true, function (string $directory) use ($path, $bytes, $ttl, $limit, $admissible): bool {
+            if (!$admissible) return RuntimeFiles::remove($path);
+            $now = microtime(true);
+            $payload = sprintf("%010d %017.6F\n", (int)$now + CacheLimits::ttl($ttl), $now) . $bytes;
+            $entries = $this->liveEntries($directory, (int)$now);
+            unset($entries[$path]);
+            RuntimeFiles::write($path, $payload, function (array $stat) use ($entries, $limit, $path): bool {
+                $size = self::charge($stat);
+                if ($size > $limit) {
+                    RuntimeFiles::remove($path);
+                    return false;
+                }
+                return $this->fit($entries, $limit - $size, CacheLimits::PARTITION_ENTRIES - 1);
+            });
+            return true;
+        });
     }
-    public function remove(string $key): bool { return RuntimeFiles::remove($this->path($key)); }
-    /** Reclaim abandoned generations without deleting another request's fresh cache. */
-    public function collect(): void
+
+    public function remove(string $key): bool
     {
-        $directory = \app\cms\Paths::runtime('cms/cache-store');
-        if (!is_dir($directory) || is_link($directory)) return;
-        foreach (new \DirectoryIterator($directory) as $file) {
-            if ($file->isLink() || !$file->isFile() || !preg_match('/^[a-f0-9]{64}\.cache$/D', $file->getFilename())) continue;
-            if ($file->getMTime() >= time() - 86400) continue;
-            $raw = RuntimeFiles::read($file->getPathname());
-            if ($raw === null) continue;
-            $expires = strstr($raw, "\n", true);
-            if ($expires !== false && ctype_digit($expires) && ((int)$expires === 0 || (int)$expires <= time())) RuntimeFiles::remove($file->getPathname());
+        $digest = hash('sha256', $key);
+        return $this->locked(CacheLimits::partition($digest), false, false, fn(): bool => RuntimeFiles::remove($this->path($digest)));
+    }
+
+    public function collect(int $partition): void
+    {
+        $this->locked($partition, false, true, function (string $directory): bool {
+            return $this->fit($this->liveEntries($directory, time()), CacheLimits::partitionBytes('file'), CacheLimits::PARTITION_ENTRIES);
+        });
+    }
+
+    private function locked(int $partition, bool $create, bool $nonblocking, callable $operation): bool
+    {
+        $directory = $this->directory($partition);
+        if (!$create && !is_dir($directory)) return true;
+        Paths::ensureDirectory($directory);
+        $lock = $directory . '/.lock';
+        RuntimeFiles::path($lock);
+        $handle = @fopen($lock, 'c+b');
+        if (!$handle) throw new \RuntimeException('无法打开文件缓存分区锁');
+        try {
+            $opened = fstat($handle);
+            clearstatcache(true, $lock);
+            $actual = lstat($lock);
+            if (!$opened || !$actual || $opened['nlink'] !== 1 || is_link($lock)
+                || $opened['ino'] !== $actual['ino'] || $opened['dev'] !== $actual['dev']
+                || ($opened['mode'] & 0170000) !== 0100000 || !chmod($lock, 0600)) {
+                throw new \RuntimeException('无效的文件缓存分区锁');
+            }
+            if (!flock($handle, LOCK_EX | ($nonblocking ? LOCK_NB : 0), $wouldBlock)) {
+                if ($wouldBlock) return false;
+                throw new \RuntimeException('无法锁定文件缓存分区');
+            }
+            return $operation($directory);
+        } finally {
+            fclose($handle);
         }
+    }
+
+    private function liveEntries(string $directory, int $now): array
+    {
+        $entries = [];
+        foreach (new \DirectoryIterator($directory) as $file) {
+            $name = $file->getFilename();
+            $staging = preg_match('/^\.secure-[a-f0-9]{48}$/D', $name);
+            if (!$staging && !preg_match('/^[a-f0-9]{64}\.cache$/D', $name)) continue;
+            $path = $file->getPathname();
+            clearstatcache(true, $path);
+            $stat = lstat($path);
+            if (!$stat || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1) continue;
+            // A staged file left by a terminated worker is safe to remove under its partition lock.
+            $header = $staging ? null : self::header(RuntimeFiles::readPrefix($path, self::HEADER_BYTES));
+            if (($header === null || $header['expires'] <= $now) && RuntimeFiles::remove($path)) continue;
+            $entries[$path] = ['charge' => self::charge($stat), 'written' => $header['written'] ?? ''];
+        }
+        return $entries;
+    }
+
+    private function fit(array $entries, int $bytes, int $count): bool
+    {
+        $used = array_sum(array_column($entries, 'charge'));
+        $remaining = count($entries);
+        if ($used <= $bytes && $remaining <= $count) return true;
+        uasort($entries, static fn(array $left, array $right): int => strcmp($left['written'], $right['written']));
+        foreach ($entries as $path => $entry) {
+            if (!RuntimeFiles::remove($path)) continue;
+            $used -= $entry['charge'];
+            $remaining--;
+            if ($used <= $bytes && $remaining <= $count) return true;
+        }
+        return false;
+    }
+
+    private static function header(?string $raw): ?array
+    {
+        if ($raw === null || !preg_match('/^([0-9]{10}) ([0-9]{10}\.[0-9]{6})\n/', $raw, $match)) return null;
+        return ['expires' => (int)$match[1], 'written' => $match[2]];
+    }
+
+    private static function charge(array $stat): int
+    {
+        return max($stat['size'], ($stat['blocks'] ?? 0) * 512);
     }
 }

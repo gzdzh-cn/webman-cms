@@ -205,11 +205,10 @@ class Template
             echo $content;
         } else if ($template) {
             $cacheFile = $this->config['cache_path'] . $this->config['cache_prefix'] . $this->cacheSignature($template) . '.' . ltrim($this->config['cache_suffix'], '.');
-            $temporary = false;
             if (!$this->checkCache($cacheFile)) {
                 // 缓存无效 重新模板编译
                 $content = $this->readSource($template);
-                $temporary = $this->compiler($content, $cacheFile);
+                $this->compiler($content, $cacheFile);
             }
             // 页面缓存
             ob_start();
@@ -223,8 +222,6 @@ class Template
             } catch (\Throwable $error) {
                 while (ob_get_level() >= $level) ob_end_clean();
                 throw $error;
-            } finally {
-                if ($temporary) \app\cms\cache\CacheStorage::remove($cacheFile);
             }
             echo $content;
         }
@@ -249,17 +246,12 @@ class Template
         \app\cms\template\TemplateSourcePolicy::validate((string)$content, $this->config['template_mode'], '[string]');
         $content = \app\cms\template\TemplateDialect::normalize((string)$content, $this->config['template_mode'], '[string]');
         $cacheFile = $this->config['cache_path'] . $this->config['cache_prefix'] . $this->cacheSignature($content) . '.' . ltrim($this->config['cache_suffix'], '.');
-        $temporary = false;
         if (!$this->checkCache($cacheFile)) {
             // 缓存无效 模板编译
-            $temporary = $this->compiler($content, $cacheFile);
+            $this->compiler($content, $cacheFile);
         }
         // 读取编译存储
-        try {
-            $this->storage->read($cacheFile, $this->data);
-        } finally {
-            if ($temporary) \app\cms\cache\CacheStorage::remove($cacheFile);
-        }
+        $this->storage->read($cacheFile, $this->data);
     }
 
     /**
@@ -376,9 +368,8 @@ class Template
      * @access private
      * @param string    $content 模板内容
      * @param string    $cacheFile 缓存文件名
-     * @return bool Whether the compiled file must be removed after rendering
      */
-    private function compiler(&$content, &$cacheFile)
+    private function compiler(&$content, &$cacheFile): void
     {
         $this->dynamicExpansion = false;
         // 判断是否启用布局
@@ -422,14 +413,8 @@ class Template
         if ($this->dynamicExpansion) {
             $cacheFile .= '.render-' . bin2hex(random_bytes(16));
         }
-        try {
-            $this->storage->write($cacheFile, $content);
-        } catch (\Throwable $error) {
-            if ($this->dynamicExpansion && is_file($cacheFile)) unlink($cacheFile);
-            throw $error;
-        }
+        $this->storage->write($cacheFile, $content, !$this->dynamicExpansion && (bool)$this->config['tpl_cache']);
         $this->includeFile = [];
-        return $this->dynamicExpansion;
     }
 
     /**

@@ -54,9 +54,9 @@ class File
      * @param string $content 缓存的内容
      * @return void|array
      */
-    public function write($cacheFile, $content)
+    public function write($cacheFile, $content, bool $persist = true)
     {
-        $this->secureCache->write((string)$cacheFile, Runtime::rewriteCompiled((string)$content));
+        $this->secureCache->write((string)$cacheFile, Runtime::rewriteCompiled((string)$content), $persist);
     }
 
     /**

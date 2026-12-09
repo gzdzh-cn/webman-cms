@@ -6,19 +6,23 @@ namespace app\cms\security;
 final class TemplateCache
 {
     private const PREFIX = "CMS-TEMPLATE-2\n";
-    private array $verified = [];
+    private ?string $verifiedPath = null;
+    private ?string $verifiedBytes = null;
     public function __construct(private string $purpose, private string $scope, private int $lifetime = 0) {}
     private function context(string $path): string { return hash('sha256',$this->purpose."\n".$this->scope."\n".$path); }
-    public function write(string $path, string $bytes): void
+    public function write(string $path, string $bytes, bool $persist = true): void
     {
         if(strlen($bytes)>RuntimeFiles::MAX_BYTES)throw new \RuntimeException('模板缓存超过大小限制');
-        $meta=['context'=>$this->context($path),'expires'=>$this->lifetime>0?time()+$this->lifetime:0,'size'=>strlen($bytes)];
-        \app\cms\cache\CacheStorage::write($path, self::PREFIX.json_encode($meta,JSON_THROW_ON_ERROR)."\n".$bytes, preg_match('/\.render-[a-f0-9]{32}$/D', $path) ? 60 : $this->lifetime);
-        $this->verified[$path] = $bytes;
+        if ($persist && $this->purpose === 'template.front') {
+            $meta=['context'=>$this->context($path),'expires'=>$this->lifetime>0?time()+$this->lifetime:0,'size'=>strlen($bytes)];
+            \app\cms\cache\CacheStorage::write($path, self::PREFIX.json_encode($meta,JSON_THROW_ON_ERROR)."\n".$bytes, $this->lifetime);
+        }
+        $this->verifiedPath = $path;
+        $this->verifiedBytes = $bytes;
     }
     public function read(string $path): ?string
     {
-        if (isset($this->verified[$path])) return $this->verified[$path];
+        if ($this->verifiedPath === $path) return $this->verifiedBytes;
         // Backend PHP must come from this render's freshly compiled trusted source.
         if($this->purpose!=='template.front')return null;
         $raw = \app\cms\cache\CacheStorage::read($path);
@@ -32,7 +36,8 @@ final class TemplateCache
             $header=substr($parts[1],0,$end);
             if(\app\cms\template\TemplateDependencies::decode($header)===null)return null;
             \app\cms\template\CompiledTemplatePolicy::validate(substr($parts[1],$end+1));
-            return $this->verified[$path]=$parts[1];
+            $this->verifiedPath = $path;
+            return $this->verifiedBytes = $parts[1];
         }catch(\Throwable){return null;}
     }
 }

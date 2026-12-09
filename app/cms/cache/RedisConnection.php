@@ -87,9 +87,10 @@ final class RedisConnection
             $value = bin2hex(random_bytes(16));
             if (!$client->setex($key, 5, $value) || $client->get($key) !== $value || $client->ttl($key) < 1
                 || $client->del($key) !== 1 || $client->exists($key) !== 0) throw new \RuntimeException();
+            RedisStorage::probe($client, $key);
         } catch (\Throwable) {
             self::disconnect();
-            throw new \RuntimeException('Redis 配置验证失败，未切换缓存模式。请检查 .env 的 CMS_REDIS_* 或 config/manifest/config.yaml 的 redis 配置，以及扩展、连接、认证、读写/过期/删除权限；修正参数后可直接重新保存');
+            throw new \RuntimeException('Redis 配置验证失败，未切换缓存模式。请检查 CMS_REDIS_* 或 YAML 的 redis 配置，以及扩展、连接、认证、缓存脚本和读写/过期/删除权限');
         } finally {
             if ($key !== null && self::$client !== null) { try { self::$client->del($key); } catch (\Throwable) {} }
         }
