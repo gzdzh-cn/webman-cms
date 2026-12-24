@@ -22,3 +22,14 @@ foreach (['pc'=>6,'mobile'=>8] as $device=>$size) {
     $source=file_get_contents("$root/template/webman-default/$device/lists_product.htm");
     if (!str_contains($source,"{webman:list pagesize='$size'")) throw new RuntimeException("Product pagination mismatch on $device");
 }
+
+foreach (['pc','mobile'] as $device) {
+    foreach (['view_media'=>['videoplay','videolist','{$video.hidden}','{$episode.onclick}'],
+              'view_special'=>['specnode','{$item.arcurl}'],'view_recruit'=>['field.gzdd','field.nnxq'],
+              'lists_recruit'=>['addfields','field.xzdy']] as $name=>$needles) {
+        $source=file_get_contents("$root/template/webman-default/$device/$name.htm");
+        TemplateSourcePolicy::validate($source,'webman');
+        foreach ($needles as $needle) if (!str_contains($source,$needle)) throw new RuntimeException("$device/$name missing $needle");
+    }
+}
+echo "Model-specific webman pages OK\n";
