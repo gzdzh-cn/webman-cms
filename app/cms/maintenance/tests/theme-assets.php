@@ -10,4 +10,6 @@ foreach (['pc/skin/Lib/MagicZoom/mzp-packed.js','mobile/skin/Lib/MagicZoom/mzp-p
         if ($key->invoke(null,"$bad/$file") !== null) throw new RuntimeException('Unexpected mapping');
     }
 }
+$custom = '<link rel="stylesheet" type="text/css" href="https://www.eyoucms.com/skin/css/model-style.css" />';
+if (\app\cms\AssetCompatibility::sampleLayout($custom,__FILE__) !== $custom) throw new RuntimeException('Customized layout changed');
 echo "Theme assets OK\n";

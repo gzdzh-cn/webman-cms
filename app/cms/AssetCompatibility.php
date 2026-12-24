@@ -4,6 +4,33 @@ namespace app\cms;
 /** Supplemental fixes for positively identified copied third-party assets. */
 final class AssetCompatibility
 {
+    /** The factory sample pages depend on a remote stylesheet absent from the ZIP. */
+    public static function sampleLayout(string $html, string $file): string
+    {
+        $link = '<link rel="stylesheet" type="text/css" href="https://www.eyoucms.com/skin/css/model-style.css" />';
+        if (!str_contains($html, $link) || !is_file($file) || !in_array(hash_file('sha256', $file), [
+            '64328755bf4e744f6c43328a2b5a3c94811470f6c614d44fbf8b18513082cfc3', // lists_special
+            '648de78ef56955505dfdf2ce92cf3a094558d7cca36ec3ba06277e701f81ad60', // lists_guestbook
+            '7132fa24940472d47b70a5e7c54f15ddda561f326a5389a9e1d5cdfdeeba1316', // view_special
+        ], true)) return $html;
+        $css = <<<'CSS'
+<style data-cms-sample-layout>
+body{margin:0;font:16px/1.75 system-ui,sans-serif;color:#283444;overflow-wrap:anywhere}
+.wrapper,body>footer{max-width:64rem;margin:auto;padding:1rem clamp(1rem,4vw,3rem)}
+a{color:#155b9d;text-decoration:none}a:hover,a:focus-visible{text-decoration:underline}
+h1{font-size:clamp(1.35rem,4vw,2rem)}h2{font-size:1.2rem}
+nav ul,.list-pager ul{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;list-style:none;padding:0}
+nav a,.pager a,.list-pager a{display:inline-block;padding:.5rem 0}
+header,.article-list>article{border-bottom:1px solid #dce3ed;padding-bottom:.75rem}
+.article-list>article{display:flow-root;padding:1rem 0}.article-list h2{margin:0}
+.article-list h2 span,.meta,body>footer{font-size:.875rem;color:#596b7c}
+.item,.article-list h2 span{margin-inline:.5rem}img{max-width:100%;height:auto}
+.article-list img{width:clamp(5rem,18vw,9rem)}body>footer{border-top:1px solid #dce3ed}
+</style>
+CSS;
+        return str_replace($link, $css, $html);
+    }
+
     /** This exact shipped mobile template omits its MagicThumb stylesheet. */
     public static function mobileGalleryControls(string $html, CmsContext $context, string $template): string
     {

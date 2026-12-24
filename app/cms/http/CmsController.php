@@ -496,6 +496,7 @@ use support\think\Db;
                     catch (\RuntimeException) { continue; }
                     if (trim((string)file_get_contents($desktop)) === '') continue;
                     $renderContext = $fallback;
+                    $file = $desktop;
                     $template = $candidate;
                     $headers['X-CMS-Template-Fallback'] = 'empty-mobile-page';
                     break;
@@ -515,6 +516,7 @@ use support\think\Db;
                 $html = preg_match('/<\/body\s*>/i', $html) ? preg_replace('/<\/body\s*>/i', $script . '$0', $html, 1) : $html . $script;
             }
             $html = \app\cms\AssetCompatibility::versionScripts($html, $renderContext);
+            $html = \app\cms\AssetCompatibility::sampleLayout($html, $file);
             $html = \app\cms\AssetCompatibility::mobileGalleryControls($html, $renderContext, $file);
             return response($html, 200, $headers);
         } finally {
