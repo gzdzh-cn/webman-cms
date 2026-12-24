@@ -34,7 +34,8 @@ final class ThemePreview
                 throw new \RuntimeException('网站模板已变化，请刷新');
             }
             $context->memo['template_mode'] = TemplateMode::validate($mode);
-            $context->memo['cms.theme.preview'] = true;
+            // Only the verified, committed selection can populate the live compiler cache.
+            $context->memo[$live ? 'cms.theme.health' : 'cms.theme.preview'] = true;
             $context->useTheme($theme,$device);
             $response = (new \app\controller\CmsController())->index($request);
             if ($response->getStatusCode() !== 200 || !str_starts_with((string)$response->getHeader('X-CMS-Template'), $theme.'/')

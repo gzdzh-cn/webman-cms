@@ -26,3 +26,15 @@ $copy=clone $ctx;
 $copy->memo['cms.theme.preview']=true;
 if (TemplateMode::cacheScope($copy) === $scope) throw new RuntimeException('Preview cache leaked');
 echo "Switch cache isolation OK\n";
+
+$health=clone $ctx;
+$health->memo['cms.theme.health']=true;
+$request=new \support\Request("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+if (TemplateMode::cacheScope($health) !== $scope) throw new RuntimeException('Live compiler cache not warmed');
+foreach ([$copy,$health] as $probe) {
+    $probe->global['web_status']=1;
+    if (\app\cms\service\StaticGenerationService::response($request,$probe) !== null) {
+        throw new RuntimeException('A theme probe must render dynamically');
+    }
+}
+echo "Dynamic health check shares live scope OK\n";
