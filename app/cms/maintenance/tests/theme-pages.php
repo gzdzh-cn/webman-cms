@@ -86,3 +86,10 @@ foreach (['pc','mobile'] as $device) {
         foreach ($fields as $field) if (!str_contains($text,$field)) throw new RuntimeException("$device/$name missing $field");
     }
 }
+foreach (['pc'=>9,'mobile'=>8] as $device=>$size) {
+    $dir = "$root/template/webman-default/$device";
+    foreach (['media'=>$size,'special'=>10,'recruit'=>10] as $model=>$limit) {
+        if (!str_contains(file_get_contents("$dir/lists_$model.htm"),"pagesize='$limit'")) throw new RuntimeException("Invalid $model page size");
+    }
+    if (!str_contains(file_get_contents("$dir/view_recruit.htm"),"form-fields.htm")) throw new RuntimeException('No application form');
+}
