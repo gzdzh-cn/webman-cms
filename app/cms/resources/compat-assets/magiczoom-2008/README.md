@@ -1,19 +1,11 @@
-# MagicZoom / MagicThumb 2008 background probe
+# MagicZoom / MagicThumb 2008
 
-The copied upstream script creates a hidden image to measure the control bar's
-CSS background. When that background is `none`, it assigns the keyword to
-`img.src`, requesting a nonexistent relative URL and leaving a broken hidden
-image in the document.
+The compatibility copy checks for a CSS background URL before creating an image
+probe. It removes the old large image's source attribute when switching photos.
+These corrections prevent hidden requests for relative paths named `none` and
+`null`. The original zoom controls, loading events and copyright notices remain.
 
-`scripts/build_magiczoom_compat.py` derives the two exact source variants shipped
-with this project. The only correction checks for a CSS `url(...)` before loading
-the existing probe and removes the unused probe for CSS keywords. Real image URL
-extraction, load events, dimensions, zoom controls and copyright notices stay in
-the derived scripts.
-
-The original four copied files and templates are not modified. `AssetResolver`
-serves the supplemental file at the existing asset URL only after matching the
-source path, source SHA256 and supplemental SHA256. Different user scripts are
-served unchanged. This is an explicit compatibility correction; the HTTP script
-body differs from the old file. It does not recover missing MagicZoom cursors or
-remote content images.
+The resolver checks the path inside the theme, the original script digest and
+the replacement digest. Customized scripts remain unchanged. The source bytes
+for the compatibility copy are in the PHP asset build archive. The original
+theme, including imported copies, stays intact.

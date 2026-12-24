@@ -13,3 +13,10 @@ foreach (['pc/skin/Lib/MagicZoom/mzp-packed.js','mobile/skin/Lib/MagicZoom/mzp-p
 $custom = '<link rel="stylesheet" type="text/css" href="https://www.eyoucms.com/skin/css/model-style.css" />';
 if (\app\cms\AssetCompatibility::sampleLayout($custom,__FILE__) !== $custom) throw new RuntimeException('Customized layout changed');
 echo "Theme assets OK\n";
+$manifest = json_decode(file_get_contents(dirname(__DIR__,2).'/resources/compat-assets/magiczoom-2008/manifest.json'),true,512,JSON_THROW_ON_ERROR);
+foreach ($manifest['sources'] as $entry) {
+    $bytes = file_get_contents(dirname(__DIR__,2).'/resources/admin-assets/common/compat/magiczoom-2008/'.$entry['compat_file']);
+    if (hash('sha256',$bytes) !== $entry['compat_sha256'] || str_contains($bytes,'this.bigImg.src=null')) {
+        throw new RuntimeException('Gallery preload cleanup or digest mismatch');
+    }
+}
