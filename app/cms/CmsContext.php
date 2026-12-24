@@ -80,7 +80,7 @@ final class CmsContext
 
     public function load(): void
     {
-        unset($this->memo['query.reads'], $this->memo['public.language'], $this->memo['api.categories'],
+        unset($this->memo['query.reads'], $this->memo['arctype.active'], $this->memo['public.language'], $this->memo['api.categories'],
             $this->memo['fields.byChannel'], $this->memo['fields.params']);
         $this->global = [];
         $this->config['groups'] = [];

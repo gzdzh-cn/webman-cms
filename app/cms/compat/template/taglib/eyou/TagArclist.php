@@ -26,6 +26,7 @@ use app\cms\compat\Runtime;
 
 use app\cms\compat\Db;
 use app\cms\compat\logic\FieldLogic;
+use app\cms\compat\model\Arctype;
 
 /**
  * 文章列表
@@ -273,7 +274,7 @@ class TagArclist extends Base
                     $typeidArr = explode(',', $typeid);
                     if (count($typeidArr) == 1) {
                         $typeid = intval($typeid);
-                        $channel_info = M('Arctype')->field('id,current_channel')->where(array('id'=>array('eq', $typeid)))->find();
+                        $channel_info = Arctype::rowsForDocuments([$typeid])[$typeid] ?? null;
                         if (empty($channel_info)) {
                             echo '标签arclist报错：指定属性 typeid 的栏目ID不存在。';
                             return [];
@@ -565,7 +566,7 @@ class TagArclist extends Base
                     foreach ($result as $key => $val) {
                         array_push($typeid_arr, $val['typeid']);
                     }
-                    $arctypeRow = Db::name('arctype')->where(['id'=>['IN', $typeid_arr]])->getAllWithIndex('id');
+                    $arctypeRow = Arctype::rowsForDocuments($typeid_arr);
                     // 文档列表
                     foreach ($result as $key => $val) {
                         if (!empty($arctypeRow[$val['typeid']])) {

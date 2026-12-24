@@ -34,6 +34,42 @@ class Arctype extends Model
 {
     public $language_split = 0;
 
+    /** Reuse the active rows already loaded for ancestor and child lookups. */
+    private static function activeRows(): array
+    {
+        $context = Runtime::context();
+        $load = static fn() => Db::name('arctype')->where(['status'=>1,'is_del'=>0])
+            ->order('parent_id asc, sort_order asc, id asc')->getAllWithIndex('id');
+        if ($context->module !== 'home') return $load();
+        return $context->memo['arctype.active'] ??= $load();
+    }
+
+    public static function rowsForDocuments(array $ids): array
+    {
+        if (!$ids) return [];
+        $context = Runtime::context();
+        $wanted = array_fill_keys(array_map('intval',$ids),true);
+        $found = array_intersect_key($context->memo['arctype.active'] ?? [],$wanted);
+        // Preserve the original unfiltered lookup for rows outside the active tree.
+        $missing = array_keys(array_diff_key($wanted,$found));
+        if ($missing) $found += Db::name('arctype')->where(['id'=>['IN',$missing]])->getAllWithIndex('id');
+        return $found;
+    }
+
+    private static function treeRows(array $rows, string $lang): array
+    {
+        $filtered = [];
+        $counts = [];
+        foreach ($rows as $row) {
+            if ($row['lang'] !== $lang) continue;
+            $filtered[] = $row;
+            $parent = $row['parent_id'];
+            $counts[$parent] = ($counts[$parent] ?? 0) + 1;
+        }
+        foreach ($filtered as $i=>$row) $filtered[$i]['has_children'] = $counts[$row['id']] ?? 0;
+        return $filtered;
+    }
+
     /** Follow each existing parent once, including the starting category. */
     protected static function ancestorIds(array $categories, $id): array
     {
@@ -400,31 +436,9 @@ class Arctype extends Model
         $cacheKey = 'arctype-'.md5(__CLASS__.__FUNCTION__.json_encode($args));
         $result = cache($cacheKey);
         if (empty($result)) {
-            $lang = get_current_lang(); // 多语言
-            if (!empty($id)) {
-                $lang = Db::name('arctype')->where(['id'=>$id])->value('lang');
-            }
-            $res = null;
-            if (null === $res) {
-                $childrenRow = Db::name('arctype')->field('parent_id, count(id) as has_children')
-                    ->where([
-                        'status'  => 1,
-                        'lang'    => $lang,
-                        'is_del'  => 0,
-                    ])->group('parent_id')
-                    ->getAllWithIndex('parent_id');
-
-                $where = [
-                    'status'  => 1,
-                    'lang'    => $lang,
-                    'is_del'  => 0,
-                ];
-                $res = Db::name('arctype')->where($where)->order('parent_id asc, sort_order asc, id asc')->select();
-                foreach ($res as $key => $val) {
-                    $val['has_children'] = !empty($childrenRow[$val['id']]) ? $childrenRow[$val['id']]['has_children'] : 0;
-                    $res[$key] = $val;
-                }
-            }
+            $rows = self::activeRows();
+            $lang = empty($id) ? get_current_lang() : ($rows[$id]['lang'] ?? Db::name('arctype')->where(['id'=>$id])->value('lang'));
+            $res = self::treeRows($rows, (string)$lang);
 
             $result = arctype_options($id, $res, 'id', 'parent_id');
 
@@ -547,15 +561,11 @@ class Arctype extends Model
         if (empty($data)) {
             $data = array();
             $typeid = $id;
-            $map = [
-                'status'    => 1,
-            ];
-            if (false === $is_RecycleBin) $map['is_del'] = 0;
-            $arctype_list = Db::name('Arctype')->field('*, id as typeid')
-                ->where($map)
-                ->getAllWithIndex('id');
+            $arctype_list = $is_RecycleBin === false ? self::activeRows()
+                : Db::name('Arctype')->where(['status'=>1])->getAllWithIndex('id');
             if (isset($arctype_list[$typeid])) {
                 // 第一个先装起来
+                $arctype_list[$typeid]['typeid'] = $arctype_list[$typeid]['id'];
                 $arctype_list[$typeid]['typeurl'] = $this->getTypeUrl($arctype_list[$typeid]);
                 $data[$typeid] = $arctype_list[$typeid];
             } else {
@@ -563,6 +573,7 @@ class Arctype extends Model
             }
 
             foreach (self::ancestorIds($arctype_list, $typeid) as $typeid) {
+                $arctype_list[$typeid]['typeid'] = $arctype_list[$typeid]['id'];
                 $arctype_list[$typeid]['typeurl'] = $this->getTypeUrl($arctype_list[$typeid]);
                 $data[$typeid] = $arctype_list[$typeid];
             }

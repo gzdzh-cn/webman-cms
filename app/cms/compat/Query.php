@@ -86,7 +86,7 @@ final class Query
     public static function invalidate(): void
     {
         $ctx = \Webman\Context::get('cms.context');
-        if ($ctx) unset($ctx->memo['query.reads']);
+        if ($ctx) unset($ctx->memo['query.reads'], $ctx->memo['arctype.active']);
     }
     /** ThinkPHP 5 consumed query options after each terminal operation. */
     private function consume(callable $operation, ?string $method = null, array $args = []) {
