@@ -222,6 +222,7 @@ class StaticGenerationService
 
     public static function response(Request $request, CmsContext $context): ?Response
     {
+        if (!empty($context->memo['cms.theme.preview'])) return null;
         if ($policy = \app\cms\SitePolicy::response($context)) return $policy;
         if (!in_array($request->method(), ['GET', 'HEAD'], true) || (int)$context->getConfig('ey_config.seo_pseudo') !== 2 || !empty($context->memo['cms.static.generating']) || $context->getConfig('city_switch_on') || $context->site !== '' || strtolower((string)$request->input('m', 'home')) !== 'home' || $request->input('uiset') !== null) return null;
         $service = new self();

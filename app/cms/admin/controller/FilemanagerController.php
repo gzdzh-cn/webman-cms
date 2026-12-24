@@ -76,27 +76,19 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
     {
         if ($request->method() !== 'GET') return response('Method Not Allowed', 405);
         if (!$this->canReadThemes()) return response('Forbidden', 403);
-        $previous = CmsContext::current();
         try {
             $input = $request->get();
             foreach (['theme', 'lang', 'device'] as $name) if (!isset($input[$name]) || !is_string($input[$name])) throw new \InvalidArgumentException('预览参数无效');
             if (!in_array($input['device'], ['pc', 'mobile'], true)) throw new \InvalidArgumentException('预览终端无效');
             if (!preg_match('/^[A-Za-z0-9_-]{2,50}$/D', $input['lang'])) throw new \InvalidArgumentException('预览语言无效');
             $theme = ThemeCatalog::canonical($input['theme']);
-            ThemeCatalog::root($theme, $input['device']);
-            $context = new CmsContext($request);
-            $context->parameters['lang'] = $input['lang'];
-            $context->parameters['goto'] = $input['device'];
-            CmsContext::set($context);
-            $context->load();
-            if ($context->lang !== $input['lang']) throw new \InvalidArgumentException('预览语言不存在或不可用');
-            $context->useTheme($theme, $input['device']);
-            return (new \app\controller\CmsController())->index($request)->withHeaders([
-                'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow', 'X-Content-Type-Options' => 'nosniff',
-            ]);
+            (new \app\cms\service\LanguageAccessService())->assertLanguages([$input['lang']]);
+            $report = \app\cms\secure\ThemeInspection::inspect(ThemeCatalog::root($theme),'template/'.$theme);
+            $mode = \app\cms\secure\ThemeInspection::mode($report,\app\cms\template\TemplateMode::current());
+            return \app\cms\service\ThemePreview::render($request,$theme,$mode,$input['lang'],$input['device']);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             return response('无法预览：' . htmlspecialchars($error->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 400)->withHeaders(['Cache-Control' => 'no-store', 'Content-Type' => 'text/plain; charset=utf-8']);
-        } finally { CmsContext::set($previous); }
+        }
     }
 
     /** Bare controller/menu access must never authorize arbitrary JS/template writes. */
