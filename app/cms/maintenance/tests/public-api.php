@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+// Run against an isolated copy of the 1.7.7 demo with anonymous public content enabled.
+require dirname(__DIR__,4).'/vendor/autoload.php';
+use app\cms\compat\template\taglib\api\PublicCatalog;
+
+function checkApi(bool $ok,string $case): void
+{
+    if (!$ok) throw new RuntimeException('Failed: '.$case);
+}
+checkApi(PublicCatalog::window(['limit'=>'3，15'])===[3,15],'window');
+checkApi(PublicCatalog::window(['row'=>500])===[0,100],'row cap');
+if (!isset($argv[1])) exit(0);
+$base=$argv[1];
+if (!preg_match('~^http://127\.0\.0\.1:\d+$~D',$base)) throw new InvalidArgumentException();
+$get=static function(string $path,array $args) use ($base) {
+    return json_decode(file_get_contents($base.$path.(str_contains($path,'?')?'&':'?').http_build_query($args)),true,512,JSON_THROW_ON_ERROR);
+};
+$args=['apiType'=>'typeid=8','apiList'=>'typeid=2&pagesize=3','apiList_2'=>'typeid=3&pagesize=2&ekey=2',
+    'apiGlobal'=>'name=web_name,password','apiChannel'=>'type=top&limit=2','apiAd'=>'aid=1','apiArcview'=>'aid=27'];
+foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/api/v1.Api/index'] as $path) {
+    $r=$get($path,$args);
+    checkApi($r['code']===1,$path);
+    $data=$r['data'];
+    checkApi($data['apiType'][1]['data']['typename']==='公司简介','type');
+    checkApi(count($data['apiList'][1]['data'])===3 && count($data['apiList'][2]['data'])===2,'list');
+    checkApi(array_keys($data['apiGlobal'][1]['data'])===['web_name'],'public global');
+    checkApi(count($data['apiChannel'][1]['data'])===2,'channel');
+    checkApi((int)$data['apiAd'][1]['data']['id']===1,'ad');
+    checkApi((int)$data['apiArcview'][1]['data']['aid']===27,'detail');
+    foreach (['apiCollect','apiLike','apiCouponList','apiCommentlist'] as $name) checkApi($get($path,[$name=>'aid=27'])['code']===0,$name);
+}
+echo "Public API OK\n";

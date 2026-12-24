@@ -56,3 +56,9 @@ EyouCMS 兼容模式使用对应的标签和根变量。
 ```
 
 导入先预览差异，确认后只补缺失项，已有译文使用单项编辑。显式空值是有效译文。读取依次使用目标语言数据库值、对应本地基础包、主语言数据库值和主语言基础包。使用主语言回退时标记为待翻译，导出时单列在 `pending`。
+
+## v1 公开内容接口
+
+沿用主语言的 OpenMinicode.conf 设置。未配置、关闭或请求验证失败时拒绝访问。仅允许官网读取操作。入口示例为 `/index.php?m=api&c=v1.Api&a=index&apiChannel=type%3Dtop` 和 `/api/v1/Api/archivesList?apiList=typeid%3D2%26pagesize%3D3`。支持 index、category、archivesList、archivesView、contact、guestbook_form 和 get_form。重复标签使用数字后缀及不同的 ekey。单请求最多 32 个标签，每页最多 100 条。
+
+可读取栏目、列表、详情、上下篇、相关文档、专题、导航、广告、公开站点变量、友情链接、热搜、表单和免费附件。TagCollect、TagCommentlist、TagCoupon 和 TagLike 对应的会员及交易能力保持关闭。权限限制优先于原站输出。表单令牌保存在当前会话中。

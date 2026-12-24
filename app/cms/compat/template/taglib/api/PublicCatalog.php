@@ -1,0 +1,238 @@
+<?php
+declare(strict_types=1);
+namespace app\cms\compat\template\taglib\api;
+
+use app\cms\CmsContext;
+use app\cms\compat\logic\FieldLogic;
+use support\think\Db;
+
+/** Public v1 tags share only the current request's language and visible catalogue. */
+final class PublicCatalog extends Base
+{
+    private const MODELS = [1=>'article',2=>'product',3=>'images',4=>'download',5=>'media',6=>'single',7=>'special',9=>'recruit'];
+    private const ORDER = ['new'=>'add_time','now'=>'add_time','add_time'=>'add_time','update_time'=>'update_time',
+        'id'=>'aid','aid'=>'aid','hot'=>'click','click'=>'click','sort_order'=>'sort_order','price'=>'users_price'];
+    private array $categories;
+    private string $lang;
+
+    public function __construct()
+    {
+        $context = CmsContext::current();
+        $this->lang = $context->lang;
+        $this->root_dir = $context->global['web_cmspath'] ?? '';
+        $this->categories = $context->memo['api.categories'][$this->lang] ??= Db::name('arctype')
+            ->where(['lang'=>$this->lang,'is_del'=>0,'status'=>1,'typearcrank'=>0])
+            ->order('sort_order asc,id asc')->column('*','id');
+    }
+
+    public static function window(array $params, int $default = 10): array
+    {
+        $limit = str_replace('，', ',', (string)($params['limit'] ?? $params['row'] ?? $params['pagesize'] ?? $default));
+        if (!preg_match('/^(?:(\d{1,6}),\s*)?(\d{1,5})$/D', $limit, $parts)) throw new \InvalidArgumentException('limit 参数错误');
+        return [(int)($parts[1] ?: 0), min(100,max(1,(int)$parts[2]))];
+    }
+
+    private function pagination(array $rows, int $page, int $size, int $total): array
+    {
+        return ['total'=>$total,'per_page'=>$size,'current_page'=>$page,'last_page'=>(int)ceil($total/$size),'data'=>array_values($rows)];
+    }
+
+    private function category(array $row): array
+    {
+        unset($row['admin_id'],$row['weapp_code']);
+        $row['typeid']=$row['id'];
+        $row['typename']=htmlspecialchars_decode($row['typename']);
+        $row['litpic']=$this->get_default_pic($row['litpic'] ?? '');
+        return $row;
+    }
+
+    public function type(array $p): array
+    {
+        $row=$this->categories[(int)($p['typeid']??0)]??null;
+        if ($row && ($p['type']??'')==='top') $row=$this->categories[$row['topid']?:$row['id']]??null;
+        if (!$row) return ['data'=>false];
+        $row=$this->category($row);
+        $row['current_typeid']=$row['id'];
+        if ((int)$row['current_channel']===6 && !empty($p['addfields'])) {
+            $single=$this->documents()->where('typeid',$row['id'])->where('channel',6)->find();
+            if ($single) $row+=$this->extra($single, $p['addfields']);
+        }
+        foreach (['content','seo_description'] as $field) {
+            if (!empty($p['infolen']) && !empty($row[$field])) $row[$field]=html_msubstr($row[$field],0,(int)$p['infolen'],$p['suffix']??true);
+        }
+        return ['data'=>$row];
+    }
+
+    public function channel(array $p, bool $paginate=false): array
+    {
+        $tid=(int)($p['typeid']??0);
+        $parent=match($p['type']??'top') {
+            'son'=>$tid, 'self'=>(int)($this->categories[$tid]['parent_id']??-1),
+            'first'=>(int)($this->categories[$tid]['topid']??0)?:$tid, default=>0
+        };
+        $skip=array_map('intval',explode(',',(string)($p['notypeid']??'')));
+        $items=[];
+        foreach ($this->categories as $id=>$row) {
+            if ($row['is_hidden'] || in_array((int)$id,$skip,true)) continue;
+            if (!in_array($p['type']??'',['all','tree','channel'],true) && (int)$row['parent_id']!==$parent) continue;
+            if (!empty($p['channelid']) && (int)$row['current_channel']!==(int)$p['channelid']) continue;
+            $row['currentstyle']=(int)$id===$tid?($p['currentstyle']??''):'';
+            $items[]=$this->category($row);
+        }
+        if (($p['type']??'')==='tree') $items=array_values($this->tree($items,'id',$tid));
+        [$offset,$limit]=self::window($p);
+        if ($paginate) {
+            $page=max(1,(int)($p['page']??1));
+            return ['data'=>$this->pagination(array_slice($items,($page-1)*$limit,$limit),$page,$limit,count($items))];
+        }
+        $items=array_slice($items,$offset,$limit);
+        if (($p['showalltext']??'off')!=='off') array_unshift($items,['typename'=>$p['showalltext'],'id'=>$tid,'typeid'=>$tid]);
+        return ['data'=>$items?:false];
+    }
+
+    private function tree(array $items,string $key,int $parent,int $depth=0): array
+    {
+        $tree=[];
+        foreach ($items as $item) {
+            if ((int)$item['parent_id']!==$parent) continue;
+            if ($depth<3 && ($children=$this->tree($items,$key,(int)$item[$key],$depth+1))) $item['children']=array_values($children);
+            $tree[$item[$key]]=$item;
+        }
+        return $tree;
+    }
+
+    public function navigation(array $p): array|false
+    {
+        if (empty($p['position_id']) && empty($p['nav_id'])) return false;
+        $q=Db::name('nav_list')->where(['is_del'=>0,'status'=>1]);
+        if (!empty($p['position_id'])) $q->where('position_id',(int)$p['position_id']);
+        $items=[];
+        foreach ($q->order('sort_order asc,nav_id asc')->select() as $row) {
+            if ($row['type_id'] && !isset($this->categories[$row['type_id']])) continue;
+            $row['nav_pic']=get_absolute_url($row['nav_pic'],'url',true);
+            $items[]=$row;
+        }
+        return $this->tree($items,'nav_id',(int)($p['nav_id']??0));
+    }
+
+    private function documents()
+    {
+        return Db::name('archives')->where(['lang'=>$this->lang,'is_del'=>0,'status'=>1,'arcrank'=>0,'restric_type'=>0,'arc_level_id'=>0])
+            ->whereIn('typeid',array_keys($this->categories)?:[-1])->whereIn('channel',array_keys(self::MODELS));
+    }
+
+    private function extra(array $row,string $fields): array
+    {
+        $id=(int)$row['channel'];
+        $wanted=array_flip(explode(',',str_replace('，',',',$fields)));
+        $extra=Db::name(self::MODELS[$id].'_content')->where('aid',(int)$row['aid'])->find()?:[];
+        if (!empty($extra['content_ey_m'])) $extra['content']=$extra['content_ey_m'];
+        $visible=array_intersect_key($extra,$wanted);
+        unset($visible['id'],$visible['aid'],$visible['typeid'],$visible['add_time'],$visible['update_time']);
+        return $visible?(new FieldLogic())->getChannelFieldList($visible,$id,false,true):[];
+    }
+
+    private function format(array $row,array $p,bool $detail=false): array
+    {
+        unset($row['admin_id'],$row['users_id'],$row['merchant_id'],$row['reason']);
+        $row['typename']=$this->categories[$row['typeid']]['typename'];
+        $row['title']=text_msubstr(htmlspecialchars_decode($row['title']),0,(int)($p['titlelen']??100),false);
+        $row['litpic']=$this->get_default_pic($row['litpic']);
+        $row['add_time_format']=$this->time_format($row['add_time']);
+        $row['add_time']=date('Y-m-d',(int)$row['add_time']);
+        $row['real_sales']=$row['sales_num'];
+        $row['sales_num']=$row['sales_all'];
+        $row['seo_description']=text_msubstr($row['seo_description']?:$row['introduction'],0,(int)($p['infolen']??160),false);
+        $fields=($detail?'content,':'').($p['addfields']??'');
+        if ($fields!=='') $row+=$this->extra($row,$fields);
+        return $row;
+    }
+
+    private function descendants(int $id): array
+    {
+        if (!isset($this->categories[$id])) return [-1];
+        $ids=[$id=>true];
+        do {
+            $count=count($ids);
+            foreach ($this->categories as $key=>$row) if (isset($ids[$row['parent_id']])) $ids[$key]=true;
+        } while (count($ids)>$count);
+        return array_keys($ids);
+    }
+
+    public function listing(array $p,bool $paginate=false): array
+    {
+        $query=$this->documents();
+        $tid=(int)($p['typeid']??0);
+        if ($tid) $query->whereIn('typeid',$this->descendants($tid));
+        if ($channel=(int)($p['channelid']??$p['channel']??0)) $query->where('channel',$channel);
+        if (!empty($p['keyword'])) $query->whereLike('title','%'.$p['keyword'].'%');
+        if (!empty($p['exclude'])) $query->where('aid','<>',(int)$p['exclude']);
+        if (!empty($p['aidlist'])) $query->whereIn('aid',array_map('intval',explode(',',$p['aidlist'])));
+        $flags=['h'=>'is_head','c'=>'is_recom','a'=>'is_special','p'=>'is_litpic','j'=>'is_jump','s'=>'is_slide','r'=>'is_roll'];
+        foreach (explode(',',$p['flag']??'') as $flag) if (isset($flags[$flag])) $query->where($flags[$flag],1);
+        [$offset,$size]=self::window($p,15);
+        $page=max(1,min(100000,(int)($p['page']??1)));
+        $total=$paginate?(clone $query)->count():0;
+        $sort=self::ORDER[$p['orderby']??'']??'aid';
+        $order=strtolower($p['orderway']??$p['ordermode']??'desc')==='asc'?'asc':'desc';
+        $query->order($sort,$order);
+        if ($sort!=='aid') $query->order('aid','desc');
+        $rows=$query->limit($paginate?($page-1)*$size:$offset,$size)->select()->toArray();
+        $rows=array_map(fn($row)=>$this->format($row,$p),$rows);
+        if ($paginate) return $this->pagination($rows,$page,$size,$total);
+        $data=['data'=>$rows?:false];
+        if ($tid && isset($this->categories[$tid])) $data['arctype']=$this->category($this->categories[$tid]);
+        return $data;
+    }
+
+    public function detail(array $p): array
+    {
+        $aid=(int)($p['aid']??0);
+        $query=$this->documents();
+        if ($aid) $query->where('aid',$aid);
+        else $query->where('channel',6)->where('typeid',(int)($p['typeid']??0));
+        $row=$query->find();
+        return ['data'=>$row?$this->format($row,$p,true):false];
+    }
+
+    public function adjacent(array $p): array|false
+    {
+        $id=(int)($p['aid']??0);
+        $tid=$this->documents()->where('aid',$id)->value('typeid');
+        if (!$tid) return false;
+        $out=[];
+        foreach (['pre'=>['<','desc'],'next'=>['>','asc']] as $key=>[$op,$dir]) {
+            if (!in_array($p['get']??'all',['all',$key],true)) continue;
+            $row=$this->documents()->where('typeid',$tid)->where('aid',$op,$id)->order('aid',$dir)->find();
+            if ($row) $out[$key.'Detail']=array_intersect_key($this->format($row,$p),array_flip(['aid','typeid','title','litpic','add_time_format','channel','click']))+['add_time'=>$row['add_time']];
+        }
+        return $out?:false;
+    }
+
+    public function downloads(int $id): array
+    {
+        if (!$this->documents()->where('channel',4)->where('aid',$id)->find()) return ['data'=>false];
+        $files=Db::name('download_file')->where('aid',$id)->order('sort_order asc')->select()->toArray();
+        foreach ($files as $i=>&$file) {
+            $file['server_name']=$file['server_name']?:((is_http_url($file['file_url'])?'远程':'本地').'服务器('.($i+1).')');
+            $file['file_url']=get_absolute_url($file['file_url'],'default',true);
+        }
+        return ['data'=>$files?:false];
+    }
+
+    public function nodes(array $p): array|false
+    {
+        $id=(int)($p['aid']??0);
+        if (!$this->documents()->where('aid',$id)->where('channel',7)->find()) return false;
+        $query=Db::name('special_node')->where(['aid'=>$id,'status'=>1,'is_del'=>0,'lang'=>$this->lang]);
+        foreach (['code','title'] as $key) if (!empty($p[$key])) { $query->where($key,$p[$key]); break; }
+        $info=$query->order('node_id asc')->limit(empty($p['is_list'])?1:50)->select()->toArray();
+        $rows=[];
+        foreach ($info as $node) {
+            if (!$node['isauto'] && !$node['aidlist']) continue;
+            $items=$this->listing(['typeid'=>$node['typeid'],'aidlist'=>$node['aidlist'],'row'=>$node['row']?:10,'addfields'=>$p['addfields']??'']);
+            array_push($rows,...($items['data']?:[]));
+        }
+        return ['info'=>$info,'data'=>$rows];
+    }
+}

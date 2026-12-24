@@ -42,6 +42,9 @@ use support\think\Db;
         $controller = strtolower((string)$request->input('c', 'Index'));
         $action = strtolower((string)$request->input('a', 'index'));
         $module = strtolower((string)$request->input('m', 'home'));
+        if ($module === 'api' && in_array($controller,['v1.api','v1/api'],true)) {
+            return (new PublicApi())->handle($request,$this->context($request,'Api',$action),$action);
+        }
         if ($module === 'user' && $controller === 'users' && $action === 'login') {
             return response('会员中心已关闭，会员及支付功能未提供', 403, ['Content-Type'=>'text/plain; charset=utf-8', 'Cache-Control'=>'no-store']);
         }
@@ -286,6 +289,9 @@ use support\think\Db;
         $context = $this->context($request, 'Lists', 'index', true);
         $path = $context->routingPath();
         if ($path === '') return $this->dispatch($request);
+        if (preg_match('#^(?:index\.php/)?api/v1[./]api/([a-z_]+)(?:\.html?)?$#iD',$path,$match)) {
+            return (new PublicApi())->handle($request,$this->context($request,'Api',strtolower($match[1])),strtolower($match[1]));
+        }
         if ($response = $this->pathInfo($request, $path)) return $response;
         $routePath = $path;
         $languagePath = preg_replace('#^m/#', '', $routePath);
