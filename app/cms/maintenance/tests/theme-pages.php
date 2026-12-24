@@ -93,3 +93,13 @@ foreach (['pc'=>9,'mobile'=>8] as $device=>$size) {
     }
     if (!str_contains(file_get_contents("$dir/view_recruit.htm"),"form-fields.htm")) throw new RuntimeException('No application form');
 }
+foreach (['pc','mobile'] as $device) {
+    $dir = "$root/template/webman-default/$device";
+    foreach (['lists_tags','lists_search'] as $page) {
+        $source = file_get_contents("$dir/$page.htm");
+        if (!str_contains($source,"pagesize='20'") || !str_contains($source,$page==='lists_tags'?'$webman.field.tag':'$webman.field.keywords')) {
+            throw new RuntimeException("Invalid $device/$page");
+        }
+    }
+    foreach (glob("$dir/*.htm") as $path) if (str_contains(file_get_contents($path),'assets/demo/')) throw new RuntimeException("Demo fallback in $path");
+}

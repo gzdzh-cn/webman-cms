@@ -1,7 +1,7 @@
 {
   "name": "Webman 官方默认模板",
-  "description": "以连接创造价值。现代企业科技风格，包含响应式电脑与手机页面、产品展示、新闻资讯、品牌介绍、联系与留言。",
-  "version": "2.0.0",
+  "description": "企业官网双端主题，支持动态轮播、产品筛选、图集、新闻、资料下载、视频、专题、招聘和在线表单。",
+  "version": "2.1.0",
   "template_mode": "webman",
   "thumbnail": "thumbnail.png",
   "author": "Webman CMS 项目"
