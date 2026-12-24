@@ -127,3 +127,6 @@ if (!str_contains(file_get_contents("$root/template/webman-default/mobile/header
 }
 $style = file_get_contents("$root/template/webman-default/assets/site.css");
 if (!preg_match('/\.channel-cover\{[^}]*mask-image:linear-gradient/', $style)) throw new RuntimeException('Banner text contrast');
+$theme = json_decode(file_get_contents("$root/template/webman-default/theme.json"),true,512,JSON_THROW_ON_ERROR);
+$size = getimagesize("$root/template/webman-default/".$theme['thumbnail']);
+if (!$size || $size[0]<600 || $size[1]<350) throw new RuntimeException('Missing theme preview');
