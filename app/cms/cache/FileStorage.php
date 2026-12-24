@@ -108,11 +108,33 @@ final class FileStorage implements StorageInterface
             $stat = lstat($path);
             if (!$stat || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1) continue;
             // A staged file left by a terminated worker is safe to remove under its partition lock.
-            $header = $staging ? null : self::header(RuntimeFiles::readPrefix($path, self::HEADER_BYTES));
+            $header = $staging ? null : self::lockedHeader($path, $stat);
             if (($header === null || $header['expires'] <= $now) && RuntimeFiles::remove($path)) continue;
             $entries[$path] = ['charge' => self::charge($stat), 'written' => $header['written'] ?? ''];
         }
         return $entries;
+    }
+
+    /**
+     * liveEntries already holds the validated partition lock and checked the
+     * basename and lstat. Bind the open descriptor to that same regular file
+     * before reading, without walking every parent again for every entry.
+     */
+    private static function lockedHeader(string $path, array $expected): ?array
+    {
+        $handle = @fopen($path, 'rb');
+        if (!$handle) return null;
+        try {
+            $opened = fstat($handle);
+            if (!$opened || $opened['dev'] !== $expected['dev'] || $opened['ino'] !== $expected['ino']
+                || $opened['nlink'] !== 1 || ($opened['mode'] & 0170000) !== 0100000) {
+                throw new \RuntimeException('缓存文件在分区检查期间发生变化');
+            }
+            $bytes = fread($handle, self::HEADER_BYTES);
+            return is_string($bytes) ? self::header($bytes) : null;
+        } finally {
+            fclose($handle);
+        }
     }
 
     private function fit(array $entries, int $bytes, int $count): bool
