@@ -8,7 +8,7 @@ use InvalidArgumentException;
 /** Shared source/compiled capabilities. Runtime adapters never expose generic dispatch. */
 final class TemplateCapabilities
 {
-    public const COMPILE_VERSION = 'enterprise-syntax-v3-canonical';
+    public const COMPILE_VERSION = 'enterprise-syntax-v4-official-forms';
     public const FUNCTIONS = ['array_slice','count','gettoptype','html_msubstr','htmlspecialchars','htmlspecialchars_decode','intval','is_array','mydate','text_msubstr','date','hex2rgba','get_head_pic','get_filename','msubstr','strlen','floatval','strval','trim','substr','strtolower','strtoupper','in_array','is_numeric'];
     private const ESCAPE_CONSTANTS = ['ENT_QUOTES','ENT_SUBSTITUTE','ENT_HTML5'];
     public const ADAPTERS = ['html_msubstr'=>'templateHtmlSubstr', 'thumb_img'=>'templateThumb', 'url'=>'templateUrl', 'equal_pop_login'=>'templateEmpty', 'getusersconfigdata'=>'templateFeature'];

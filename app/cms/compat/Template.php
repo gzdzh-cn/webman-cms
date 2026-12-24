@@ -1353,6 +1353,9 @@ class Template
     private function readSource(string $path): string
     {
         $source = (string)file_get_contents($path);
+        if ($this->config['template_mode'] === 'eyou' && in_array(basename($path), ['lists_single_contact.htm','lists_guestbook.htm','view_recruit.htm'], true)) {
+            $source = \app\cms\template\OfficialFormAdapter::adapt($source);
+        }
         return \app\cms\template\TemplateSourcePolicy::validatedSource($source, $this->config['template_mode'], $path);
     }
 
