@@ -351,7 +351,7 @@ class TagTagarclist extends Base
      */
     private function attDef($tag)
     {
-        $tagmd5 = md5(serialize($tag));
+        $tagmd5 = \app\cms\template\PaginationRecord::identifier($tag);
         if (!empty($tag['tagid'])) {
             $tagidmd5 = $tag['tagid'].'_'.$tagmd5;
         } else {

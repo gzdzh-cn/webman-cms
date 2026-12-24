@@ -175,7 +175,8 @@ final class CmsContext
         }
         // Eyou's source of truth is web_tpl_theme; templets_* are derived URLs,
         // which can be absolute and must never be used as filesystem paths.
-        $this->useTheme(ThemeCatalog::configured(isset($this->global['web_tpl_theme']) ? (string)$this->global['web_tpl_theme'] : null));
+        $snapshot = \app\cms\template\TemplateMode::snapshot($this);
+        $this->useTheme(ThemeCatalog::configured($snapshot['themes'][$this->lang] ?? $snapshot['theme'] ?? $this->global['web_tpl_theme'] ?? null));
         $defaults = __DIR__ . '/routing/defaults.php';
         $languageSettings = $policy->settings();
         $this->global['cms_multilingual_enabled'] = $enabled ? 1 : 0;

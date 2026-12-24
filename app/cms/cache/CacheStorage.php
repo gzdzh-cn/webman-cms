@@ -13,7 +13,7 @@ final class CacheStorage
         if (!str_starts_with($path, $root . '/') || str_contains($path, "\0") || str_contains($path, '\\')
             || preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $path)) throw new \RuntimeException('缓存逻辑路径无效');
         $policy = CachePolicy::snapshot();
-        $identity = [\app\cms\template\TemplateMode::current(), \app\cms\template\TemplateDialect::VERSION, \app\cms\template\TemplateCapabilities::COMPILE_VERSION, \app\cms\template\TemplateMode::siteSignature(), $path];
+        $identity = [\app\cms\template\TemplateMode::current(), \app\cms\template\TemplateDialect::VERSION, \app\cms\template\TemplateCapabilities::COMPILE_VERSION, \app\cms\template\TemplateMode::siteSignature(), \app\cms\template\TemplateMode::cacheScope(), $path];
         $generation = CachePolicy::cacheGeneration();
         return 'storage-v3:' . $policy['namespace'] . ':' . $generation . ':' . hash('sha256', serialize($identity));
     }

@@ -132,7 +132,7 @@ final class DatabaseBackup
     }
     public function create(): array
     {
-        return$this->locked(function(){if(self::maintenance())throw new RuntimeException('数据库恢复维护期间不可备份');$tables=$this->tables();$db=$this->repository->connection();$id=$this->createDirectory();$manifest=['format'=>2,'kind'=>'webman-cms-private-backup','id'=>$id,'created_at'=>time(),'actor'=>function_exists('admin_id')&&request()?(int)admin_id():0,'identity'=>$this->identity(),'site'=>TemplateMode::siteSignature(),'mode'=>TemplateMode::current(),'tables'=>[]];$part=0;
+        return$this->locked(function(){if(self::maintenance())throw new RuntimeException('数据库恢复维护期间不可备份');$tables=$this->tables();$db=$this->repository->connection();$id=$this->createDirectory();$manifest=['format'=>2,'kind'=>'webman-cms-private-backup','id'=>$id,'created_at'=>time(),'actor'=>function_exists('admin_id')&&request()?(int)admin_id():0,'identity'=>$this->identity(),'site'=>TemplateMode::siteSignature(),'mode'=>TemplateMode::installed(),'tables'=>[]];$part=0;
             $schemas=[];foreach($tables as$table)$schemas[$table]=$this->schema($table);
             $db->execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$db->startTrans();
             try{foreach($tables as$table){$schema=$schemas[$table];$entry=$schema+['rows'=>0,'parts'=>[]];$buffer='';$count=0;$rowHashes=[];
@@ -178,7 +178,7 @@ final class DatabaseBackup
         if(($m['kind']??null)!=='webman-cms-private-backup'||($m['id']??null)!==$id||($m['complete']??null)!==true
             ||!is_int($m['created_at']??null)||!is_array($m['tables']??null)||!$m['tables']||count($m['tables'])>4096
             ||!is_string($m['identity']??null)||!hash_equals($m['identity'],$this->identity())
-            ||($m['site']??null)!==TemplateMode::siteSignature()||($m['mode']??null)!==TemplateMode::current())throw new InvalidArgumentException('仅能恢复本项目、本数据库前缀的完整本地备份');
+            ||($m['site']??null)!==TemplateMode::siteSignature()||($m['mode']??null)!==TemplateMode::installed())throw new InvalidArgumentException('仅能恢复本项目、本数据库前缀的完整本地备份');
         $seen=[];
         foreach($m['tables']as$table=>$entry) {
             if(!is_string($table)||!is_array($entry)||!is_string($entry['ddl']??null)

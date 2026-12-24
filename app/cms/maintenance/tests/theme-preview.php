@@ -13,3 +13,16 @@ foreach ([$site,$preview,$site] as $context) {
     if (TemplateMode::current()!==$expected || !str_starts_with(TemplateMode::tag('tags'),'{'.$expected.':')) throw new RuntimeException('Mode leaked');
 }
 echo "Request-local template mode OK\n";
+
+$seen=[];
+foreach ([1,2,3] as $revision) {
+    $ctx=clone ($revision===2?$preview:$site);
+    $ctx->memo['theme.snapshot']=['revision'=>$revision];
+    $scope=TemplateMode::cacheScope($ctx);
+    if (in_array($scope,$seen,true)) throw new RuntimeException('Stale template scope');
+    $seen[]=$scope;
+}
+$copy=clone $ctx;
+$copy->memo['cms.theme.preview']=true;
+if (TemplateMode::cacheScope($copy) === $scope) throw new RuntimeException('Preview cache leaked');
+echo "Switch cache isolation OK\n";

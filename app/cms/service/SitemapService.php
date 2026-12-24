@@ -204,7 +204,7 @@ class SitemapService extends StaticGenerationService
         foreach($this->languages()as$language){
             $site=$this->site($language['mark'],'pc');$settings=$this->settings($site);
             if(empty($settings['sitemap_auto'])||!in_array($site->lang,$this->generationLanguages($settings['sitemap_lang'],$this->languages()),true))continue;
-            $pending[hash('sha256',$site->origin().'|'.$site->lang)]=['site_signature'=>\app\cms\template\TemplateMode::siteSignature($site),'template_mode'=>\app\cms\template\TemplateMode::current($site),'dialect_version'=>\app\cms\template\TemplateDialect::VERSION,'lang'=>$site->lang,'origin'=>$site->origin(),'base'=>(string)($site->global['web_cmspath']??''),'revision'=>bin2hex(random_bytes(8)),'queued_at'=>time(),'state'=>'pending'];
+            $pending[hash('sha256',$site->origin().'|'.$site->lang)]=['theme_revision'=>\app\cms\template\TemplateMode::revision($site),'site_signature'=>\app\cms\template\TemplateMode::siteSignature($site),'template_mode'=>\app\cms\template\TemplateMode::current($site),'dialect_version'=>\app\cms\template\TemplateDialect::VERSION,'lang'=>$site->lang,'origin'=>$site->origin(),'base'=>(string)($site->global['web_cmspath']??''),'revision'=>bin2hex(random_bytes(8)),'queued_at'=>time(),'state'=>'pending'];
         }
         if(!$pending)return ['queued'=>0];
         return $this->store->locked(function()use($pending){$manifest=$this->manifest();$manifest['automatic']=array_replace($manifest['automatic']??[],$pending);$this->store->write('manifest.json',$manifest);return ['queued'=>count($pending)];});

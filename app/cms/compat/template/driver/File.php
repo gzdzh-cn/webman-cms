@@ -34,7 +34,7 @@ class File
     public function __construct(string $mode = 'eyou', int $lifetime = 0)
     {
         $scope = json_encode([$mode, \app\cms\template\TemplateDialect::VERSION, \app\cms\template\TemplateCapabilities::COMPILE_VERSION,
-            \app\cms\template\TemplateMode::siteSignature()], JSON_THROW_ON_ERROR);
+            \app\cms\template\TemplateMode::siteSignature(), \app\cms\template\TemplateMode::cacheScope()], JSON_THROW_ON_ERROR);
         $this->secureCache = new \app\cms\security\TemplateCache('template.front', $scope, $lifetime);
     }
 

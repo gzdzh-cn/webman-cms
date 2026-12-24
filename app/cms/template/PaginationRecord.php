@@ -12,9 +12,14 @@ final class PaginationRecord
     private static function scope(): array
     {
         $context=CmsContext::current();
-        return [\app\cms\cache\CachePolicy::namespace(), TemplateMode::siteSignature(), TemplateMode::current(), TemplateDialect::VERSION,
+        return [\app\cms\cache\CachePolicy::namespace(), TemplateMode::siteSignature(), TemplateMode::current(), TemplateMode::cacheScope(), TemplateDialect::VERSION,
             TemplateCapabilities::COMPILE_VERSION, $context->lang, $context->theme, $context->device, $context->site];
     }
+    public static function identifier(array $tag): string
+    {
+        return md5(serialize([self::scope(),$tag]));
+    }
+
     public static function encode(string $kind,string $tagid,array $arguments,string $attributes,int $size): string
     {
         self::arguments($kind,$arguments);

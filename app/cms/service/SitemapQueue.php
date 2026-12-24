@@ -88,7 +88,8 @@ final class SitemapQueue extends SitemapService
                 }
                 try {
                     $site = $this->site($task['lang'], 'pc', $task['origin'], $task['base']);
-                    if (($task['template_mode']??'eyou') !== \app\cms\template\TemplateMode::current($site)
+                    if (($task['theme_revision']??0) !== \app\cms\template\TemplateMode::revision($site)
+                        || ($task['template_mode']??'eyou') !== \app\cms\template\TemplateMode::current($site)
                         || (isset($task['dialect_version']) && $task['dialect_version'] !== \app\cms\template\TemplateDialect::VERSION)
                         || ($task['site_signature']??'legacy') !== \app\cms\template\TemplateMode::siteSignature($site)) throw new \RuntimeException('地图任务身份已变化，请重新创建');
                     $settings = $this->settings($site);

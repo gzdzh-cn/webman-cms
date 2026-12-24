@@ -128,14 +128,14 @@ final class CategoryBatchService
         foreach(['arctype'=>'id','channeltype'=>'id','language'=>'id','language_attr'=>'id','config'=>'id','channelfield'=>'id','channelfield_bind'=>'id']as$table=>$pk)$snapshot[$table]=$r->table($table)->order($pk.' asc')->lock(true)->select()->toArray();
         $snapshot['scope']=$access->grants();$snapshot['language_scope']=(new LanguageAccessService($r))->allowedLanguages();
         $snapshot['affected_languages']=$languages;$snapshot['multilingual_enabled']=$policy->enabled();$snapshot['settings']=$policy->settings();
-        $snapshot['input']=$input;$snapshot['language']=$language;$snapshot['template_mode']=TemplateMode::current();$snapshot['site_signature']=TemplateMode::siteSignature();
-        return ['input'=>$input,'items'=>$items,'language'=>$language,'affected_languages'=>$languages,'template_mode'=>$snapshot['template_mode'],'site_signature'=>$snapshot['site_signature'],'fingerprint'=>hash('sha256',json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),'counts'=>['requested'=>count($items),'create'=>count($items)*count($languages),'single_pages'=>count(array_filter($items,static fn($item)=>(int)$item['current_channel']===6))*count($languages)]];
+        $snapshot['theme_revision']=TemplateMode::revision();$snapshot['input']=$input;$snapshot['language']=$language;$snapshot['template_mode']=TemplateMode::current();$snapshot['site_signature']=TemplateMode::siteSignature();
+        return ['theme_revision'=>$snapshot['theme_revision'],'input'=>$input,'items'=>$items,'language'=>$language,'affected_languages'=>$languages,'template_mode'=>$snapshot['template_mode'],'site_signature'=>$snapshot['site_signature'],'fingerprint'=>hash('sha256',json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)),'counts'=>['requested'=>count($items),'create'=>count($items)*count($languages),'single_pages'=>count(array_filter($items,static fn($item)=>(int)$item['current_channel']===6))*count($languages)]];
     }
 
     private function assertReceipt(array $receipt,string $language): void
     {
         if(!$receipt||($receipt['version']??null)!==self::VERSION||(int)($receipt['owner']??-1)!==$this->actor())throw new InvalidArgumentException('批建任务不存在或不属于当前账号');
-        if(($receipt['language']??'')!==$language||($receipt['site_signature']??'')!==TemplateMode::siteSignature()||($receipt['template_mode']??'')!==TemplateMode::current())throw new InvalidArgumentException('编辑语言、站点或模板模式已变化，请重新预检');
+        if(($receipt['theme_revision']??0)!==TemplateMode::revision()||($receipt['language']??'')!==$language||($receipt['site_signature']??'')!==TemplateMode::siteSignature()||($receipt['template_mode']??'')!==TemplateMode::current())throw new InvalidArgumentException('编辑语言、站点或模板模式已变化，请重新预检');
         (new ContentAccessService($this->repository))->assertCreateCategory();
         (new LanguageAccessService($this->repository))->assertLanguages($receipt['affected_languages']);
     }

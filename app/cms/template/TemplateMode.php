@@ -13,11 +13,45 @@ final class TemplateMode
     {
         $context ??= \Webman\Context::get('cms.context');
         if ($context instanceof CmsContext && isset($context->memo['template_mode'])) return self::validate($context->memo['template_mode']);
+        $state = self::snapshot($context);
+        $mode = self::validate($state['mode'] ?? self::installed());
+        if ($context) $context->memo['template_mode'] = $mode;
+        return $mode;
+    }
+
+    public static function installed(): string
+    {
         $rows = Option::query()->where('name', 'cms_template_mode')->limit(2)->pluck('value')->all();
         if (count($rows) > 1) throw new \RuntimeException('模板模式配置重复，请修复后台配置');
-        $mode = self::validate($rows[0] ?? 'eyou');
-        if ($context instanceof CmsContext) $context->memo['template_mode'] = $mode;
-        return $mode;
+        return self::validate($rows[0] ?? 'eyou');
+    }
+
+    /** A single durable record binds dialect and all language selections. */
+    public static function snapshot(?CmsContext $context = null): array
+    {
+        $context ??= CmsContext::current();
+        if (!isset($context->memo['theme.snapshot'])) {
+            $state = (new \app\cms\service\LanguageStateStore('site-theme'))->read('active');
+            if ($state) {
+                self::validate($state['mode'] ?? null);
+                if (!is_int($state['revision'] ?? null) || $state['revision'] < 1 || !is_array($state['themes'] ?? null)) {
+                    throw new \RuntimeException('网站模板记录无效');
+                }
+            }
+            $context->memo['theme.snapshot'] = $state;
+        }
+        return $context->memo['theme.snapshot'];
+    }
+
+    public static function revision(?CmsContext $context = null): int
+    {
+        return self::snapshot($context)['revision'] ?? 0;
+    }
+
+    public static function cacheScope(?CmsContext $context = null): array
+    {
+        $context ??= CmsContext::current();
+        return [self::revision($context),$context->lang,$context->theme,$context->device,!empty($context->memo['cms.theme.preview'])];
     }
     public static function siteSignature(?CmsContext $context = null): string
     {

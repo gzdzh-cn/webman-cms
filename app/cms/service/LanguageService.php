@@ -318,6 +318,7 @@ class LanguageService
             $receipt = $store->read((string)$token);
             if ((int)($receipt['owner'] ?? -1) !== $owner
                 || ($receipt['site_signature'] ?? '') !== $site
+                || ($receipt['theme_revision'] ?? 0) !== \app\cms\template\TemplateMode::revision()
                 || ($receipt['template_mode'] ?? '') !== $mode
                 || !in_array($receipt['source'] ?? '',$allowed,true)
                 || !in_array($receipt['target'] ?? '',$allowed,true)) continue;
@@ -333,7 +334,7 @@ class LanguageService
         if (($mode !== null && $receipt['mode'] !== $mode) || ($id !== null && (int)$receipt['target_id'] !== $id)) throw new InvalidArgumentException('同步预检范围不匹配');
         if ($requireEnabled && !(new LanguagePolicy($this->repository))->enabled()) throw new InvalidArgumentException('请先在功能地图启用多语言');
         (new LanguageAccessService($this->repository))->assertLanguages([$receipt['source'],$receipt['target']]);
-        if (($receipt['site_signature'] ?? '') !== \app\cms\template\TemplateMode::siteSignature() || ($receipt['template_mode'] ?? '') !== \app\cms\template\TemplateMode::current()) throw new InvalidArgumentException('站点或模板模式已变化，请重新预览');
+        if (($receipt['theme_revision'] ?? 0) !== \app\cms\template\TemplateMode::revision() || ($receipt['site_signature'] ?? '') !== \app\cms\template\TemplateMode::siteSignature() || ($receipt['template_mode'] ?? '') !== \app\cms\template\TemplateMode::current()) throw new InvalidArgumentException('站点或模板模式已变化，请重新预览');
     }
 
     private function buildPlan(int $id, string $mode): array
@@ -390,7 +391,7 @@ class LanguageService
             // A broken dependency must not cause deletion of the target's corresponding translation.
             foreach ($skipped as $row) if ($row['reason'] !== '不支持的模型、会员投稿或交易内容' && isset($this->maps['arctype'][$row['typeid']]) && $row['channel'] !== 6) throw new InvalidArgumentException('全部同步存在不完整关联：'.$row['title'].'；'.$row['reason'].'。未删除任何目标内容');
         }
-        return ['mode'=>$mode,'source'=>$this->source,'target'=>$this->target,'target_id'=>$id,'counts'=>['create'=>count($create),'delete'=>count($delete),'single_update'=>count($single),'skip'=>count($skipped)],'create'=>$create,'delete'=>$delete,'single_update'=>$single,'skipped'=>array_values($skipped),'eligible_aids'=>array_map('intval',array_keys($eligible)),'existing_aids'=>array_map('intval',array_keys($existing)),'fingerprint'=>$this->fingerprint(),'site_signature'=>\app\cms\template\TemplateMode::siteSignature(),'template_mode'=>\app\cms\template\TemplateMode::current()];
+        return ['mode'=>$mode,'source'=>$this->source,'target'=>$this->target,'target_id'=>$id,'counts'=>['create'=>count($create),'delete'=>count($delete),'single_update'=>count($single),'skip'=>count($skipped)],'create'=>$create,'delete'=>$delete,'single_update'=>$single,'skipped'=>array_values($skipped),'eligible_aids'=>array_map('intval',array_keys($eligible)),'existing_aids'=>array_map('intval',array_keys($existing)),'fingerprint'=>$this->fingerprint(),'site_signature'=>\app\cms\template\TemplateMode::siteSignature(),'theme_revision'=>\app\cms\template\TemplateMode::revision(),'template_mode'=>\app\cms\template\TemplateMode::current()];
     }
 
     private function loadMaps(): void

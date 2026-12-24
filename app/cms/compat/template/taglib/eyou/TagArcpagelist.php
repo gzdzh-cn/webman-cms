@@ -54,7 +54,7 @@ class TagArcpagelist extends Base
 
         empty($tips) && $tips = '没有数据了';
 
-        $tagidmd5 = $tagid.'_'.md5(serialize($arclistTag));
+        $tagidmd5 = $tagid.'_'.\app\cms\template\PaginationRecord::identifier($arclistTag);
         $arcmulti_db = Db::name('arcmulti');
         if (empty($pagesize)) {
             $arcmultiRow = $arcmulti_db->field('pagesize')->where(['tagid'=>$tagidmd5])->find();

@@ -17,6 +17,7 @@ final class CacheStorage
 }
 $context = (new \ReflectionClass(CmsContext::class))->newInstanceWithoutConstructor();
 $context->memo['cms_site_signature'] = 'test';
+$context->memo['theme.snapshot'] = [];
 CmsContext::set($context);
 $code = '<?php echo $item["name"]; ?>';
 CompiledTemplatePolicy::validate($code);

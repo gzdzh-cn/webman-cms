@@ -100,6 +100,7 @@ class StaticGenerationService
                 if (!in_array($task['lang'], array_column($this->languages(),'mark'), true)) { $job['state']='paused_language'; $job['recent'][]='语言未启用，任务已暂停'; break; }
                 try {
                     if ((isset($task['compile_version']) && $task['compile_version'] !== \app\cms\template\TemplateCapabilities::COMPILE_VERSION)
+                        || ($task['theme_revision'] ?? 0) !== \app\cms\template\TemplateMode::revision()
                         || ($task['template_mode'] ?? 'eyou') !== \app\cms\template\TemplateMode::current()
                         || (isset($task['dialect_version']) && $task['dialect_version'] !== \app\cms\template\TemplateDialect::VERSION)
                         || ($task['site_signature'] ?? 'legacy') !== \app\cms\template\TemplateMode::siteSignature()) throw new \RuntimeException('任务模式、编译版本或站点签名不同，请重新创建任务');
@@ -467,7 +468,7 @@ class StaticGenerationService
 
     private function task(CmsContext $site, string $kind, int $id, string $url, array $row): array
     {
-        return ['site_signature' => \app\cms\template\TemplateMode::siteSignature($site), 'template_mode' => \app\cms\template\TemplateMode::current($site), 'dialect_version' => \app\cms\template\TemplateDialect::VERSION, 'compile_version' => \app\cms\template\TemplateCapabilities::COMPILE_VERSION, 'kind' => $kind, 'id' => $id, 'lang' => $site->lang, 'device' => $site->device, 'origin' => $site->origin(), 'base' => (string)($site->global['web_cmspath'] ?? ''), 'page' => 1, 'url' => GeneratedFileStore::urlKey($url, $site->origin(), (string)($site->global['web_cmspath'] ?? '')), 'row' => $row, 'signature' => $this->signature($site)] + $this->publicationSettings($site);
+        return ['theme_revision'=>\app\cms\template\TemplateMode::revision($site), 'site_signature' => \app\cms\template\TemplateMode::siteSignature($site), 'template_mode' => \app\cms\template\TemplateMode::current($site), 'dialect_version' => \app\cms\template\TemplateDialect::VERSION, 'compile_version' => \app\cms\template\TemplateCapabilities::COMPILE_VERSION, 'kind' => $kind, 'id' => $id, 'lang' => $site->lang, 'device' => $site->device, 'origin' => $site->origin(), 'base' => (string)($site->global['web_cmspath'] ?? ''), 'page' => 1, 'url' => GeneratedFileStore::urlKey($url, $site->origin(), (string)($site->global['web_cmspath'] ?? '')), 'row' => $row, 'signature' => $this->signature($site)] + $this->publicationSettings($site);
     }
 
     protected function signature(CmsContext $site): string
@@ -475,7 +476,7 @@ class StaticGenerationService
         // Custom global variables have arbitrary names. Include every loaded
         // value so their edits invalidate generated pages as website settings do.
         $settings = $site->global;
-        ksort($settings); return hash('sha256', serialize([$site->origin(), $site->lang, $site->device, $site->theme, $settings, (new LanguagePolicy($this->repository))->fingerprint(), (new LanguageDictionary($this->repository))->revision($site->lang), \app\cms\template\TemplateMode::siteSignature($site), \app\cms\template\TemplateMode::current($site), \app\cms\template\TemplateDialect::VERSION]));
+        ksort($settings); return hash('sha256', serialize([\app\cms\template\TemplateMode::revision($site), $site->origin(), $site->lang, $site->device, $site->theme, $settings, (new LanguagePolicy($this->repository))->fingerprint(), (new LanguageDictionary($this->repository))->revision($site->lang), \app\cms\template\TemplateMode::siteSignature($site), \app\cms\template\TemplateMode::current($site), \app\cms\template\TemplateDialect::VERSION]));
     }
     protected function request(string $origin, string $url): Request
     {
