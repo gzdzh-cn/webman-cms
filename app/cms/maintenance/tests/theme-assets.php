@@ -20,3 +20,32 @@ foreach ($manifest['sources'] as $entry) {
         throw new RuntimeException('Gallery preload cleanup or digest mismatch');
     }
 }
+
+// Enterprise demo records keep these public image URLs when switching dialects.
+$context = new \app\cms\CmsContext();
+\app\cms\CmsContext::set($context);
+$demo = '/template/webman-default/assets/demo/';
+$images = ['about.svg', 'contact.svg'];
+foreach (['news', 'product'] as $type) {
+    for ($i = 1; $i <= 6; ++$i) $images[] = sprintf('%s-%02d.svg', $type, $i);
+}
+foreach (['eyoucms-default/pc', 'eyoucms-default/mobile', 'webman-default/pc'] as $theme) {
+    $context->theme = $theme;
+    foreach ($images as $name) {
+        $url = $demo.$name;
+        if (!\app\cms\AssetResolver::resolve($url) || \app\cms\template\TemplateRuntime::thumb($url, 145, 95, 2) !== $url) {
+            throw new RuntimeException("Demo image failed in $theme: $name");
+        }
+    }
+}
+$context->theme = 'eyoucms-default/pc';
+$context->global['web_cmspath'] = '/cms';
+$url = '/cms'.$demo.'news-02.svg';
+if (\app\cms\template\TemplateRuntime::thumb($url, 145, 95, 2) !== $url) throw new RuntimeException('Lost site path');
+foreach (['/template/webman-default/thumbnail.png', $demo.'news-02.svg?x=1', $demo.'../demo/news-02.svg', '/'.$demo.'news-02.svg'] as $bad) {
+    try {
+        \app\cms\template\TemplateRuntime::thumb($bad, 145, 95, 2);
+        throw new RuntimeException('Unexpected cross-theme thumbnail access');
+    } catch (InvalidArgumentException) {}
+}
+echo "Cross-theme demo thumbnails OK\n";

@@ -50,6 +50,14 @@ final class TemplateRuntime
             $allowed = \app\cms\support\EmbeddedResources::realpath(\app\cms\Paths::publicRoot('uploads'));
         } elseif (str_starts_with($relative, 'template/')) {
             $physical = ThemeCatalog::physical($relative);
+            // DemoSeeder stores these public illustrations in content records.
+            // Keep their URLs across theme changes without decoding SVG or
+            // granting the thumbnail generator access to another theme.
+            if (preg_match('~^template/webman-default/assets/demo/(?:about|contact|(?:news|product)-0[1-6])\.svg$~D', $relative)
+                && ($image === '/'.$relative || ($base !== '' && $image === '/'.$base.'/'.$relative))
+                && \app\cms\AssetResolver::isPublicFile($physical, \app\cms\Paths::templates(), false)) {
+                return $image;
+            }
             $allowed = ThemeCatalog::root(explode('/', CmsContext::current()->theme)[0]);
         } else throw new \InvalidArgumentException('模板缩略图仅支持本站上传和当前主题图片');
         $actual = \app\cms\support\EmbeddedResources::realpath($physical);
