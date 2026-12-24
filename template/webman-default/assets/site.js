@@ -42,3 +42,33 @@
     });
     select(0);
 })();
+
+(() => {
+    const dialog = document.querySelector('.photo-viewer');
+    if (!dialog) return;
+    const main = document.querySelector('#product-main-image');
+    const links = [...document.querySelectorAll('.image-gallery figure a')];
+    const photos = main ? [...document.querySelectorAll('[data-product-image]')].map(button =>
+        [button.dataset.productImage, button.dataset.productAlt || main.alt]
+    ) : links.map(a => [a.href, a.closest('figure').querySelector('figcaption').textContent]);
+    if (main && !photos.some(([src]) => src === main.getAttribute('src'))) photos.unshift([main.getAttribute('src'), main.alt]);
+    if (!photos.length) return;
+    const img = dialog.querySelector('img');
+    let current = 0;
+    function show(index) {
+        current = (index + photos.length) % photos.length;
+        [img.src, img.alt] = photos[current];
+        dialog.querySelector('figcaption').textContent = (current + 1) + ' / ' + photos.length + '   ' + img.alt;
+        if (!dialog.open) dialog.showModal();
+    }
+    if (main) document.querySelector('[data-enlarge]').onclick = () => show(Math.max(0,photos.findIndex(([src]) => src === main.getAttribute('src'))));
+    links.forEach((a,i) => a.onclick = e => { e.preventDefault(); show(i); });
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.querySelector('[data-next]').onclick = () => show(current+1);
+    dialog.querySelector('[data-prev]').onclick = () => show(current-1);
+    if (photos.length === 1) dialog.querySelectorAll('[data-prev],[data-next]').forEach(button => button.hidden = true);
+    dialog.onkeydown = e => {
+        if (e.key === 'ArrowLeft') show(current-1);
+        if (e.key === 'ArrowRight') show(current+1);
+    };
+})();

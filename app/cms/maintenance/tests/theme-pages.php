@@ -55,3 +55,9 @@ foreach (['pc','mobile'] as $device) {
         if (!str_contains($list, $binding)) throw new RuntimeException("Missing filter binding $device/$binding");
     }
 }
+foreach (['pc','mobile'] as $device) {
+    $view = file_get_contents("$root/template/webman-default/$device/view_product.htm");
+    foreach (['data-enlarge','viewer.htm','webman:attribute','attrlist_id',"flag='c'"] as $part) {
+        if (!str_contains($view,$part)) throw new RuntimeException("Missing product detail $device/$part");
+    }
+}
