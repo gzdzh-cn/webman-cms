@@ -42,15 +42,64 @@ final class Query
         return $this;
     }
     private static function operator($op) { return match(strtolower((string)$op)) {'eq'=>'=','neq'=>'<>','gt'=>'>','egt'=>'>=','lt'=>'<','elt'=>'<=','notin'=>'not in','notlike'=>'not like',default=>strtolower((string)$op)}; }
-    public function cache(...$args): self { return $this; }
-    /** ThinkPHP 5 consumed query options after each terminal operation. */
-    private function consume(callable $operation) {
-        $table=$this->query->getOption('table');
-        try { return $operation(); }
-        finally { $this->query->removeOption();if($table!==null)$this->query->table($table); }
+    private ?array $cacheOptions = null;
+    public function cache($key = true, $expire = null, $tag = null): self
+    {
+        $this->cacheOptions = $key && is_scalar($key) && is_scalar($tag)
+            ? [$key, (int)$expire, $tag] : null;
+        return $this;
     }
-    public function select($data=null) { return $this->consume(function()use($data){$v=$data===false?$this->query->fetchSql(true)->select():($data===null?$this->query->select():$this->query->select($data));return is_object($v)&&method_exists($v,'toArray')?$v->toArray():$v;}); }
-    public function find($data=null) { return $this->consume(function()use($data){$v=$data===null?$this->query->find():$this->query->find($data);return is_object($v)&&method_exists($v,'toArray')?$v->toArray():$v;}); }
+
+    private static function plain($value, int $depth = 0): bool
+    {
+        if ($depth > 20) return false;
+        if (!is_array($value)) return $value === null || is_scalar($value);
+        foreach ($value as $item) if (!self::plain($item, $depth + 1)) return false;
+        return true;
+    }
+
+    /** Only opt-in metadata reads, shared by tags within one frontend request. */
+    private function read(callable $operation, string $method, array $args)
+    {
+        $ctx = \Webman\Context::get('cms.context');
+        if (!$this->cacheOptions || !$ctx || $ctx->module !== 'home'
+            || !in_array($this->cacheOptions[2], ['arctype','channeltype','archives_flag','language','citysite','ad','links','links_group','nav_list'], true)
+            || ($method === 'select' && ($args[0] ?? null) === false)) return $operation();
+        $options = $this->query->getOptions();
+        if (array_intersect_key($options, array_flip(['lock','master','fetch_sql','force','procedure','union','join']))) return $operation();
+        $identity = [$this->query::class, spl_object_id($this->query->getConnection()), $this->query->getTable(),
+            $options, $this->query->getBind(false), $this->cacheOptions, $method, $args];
+        if (!self::plain($identity)) return $operation();
+        $serialized = serialize($identity);
+        if (preg_match('/\b(?:rand|now|uuid|sysdate|curdate|current_timestamp)\b/i', $serialized)) return $operation();
+        $key = hash('sha256', $serialized);
+        $cache = &$ctx->memo['query.reads'];
+        if (isset($cache[$key]) && $cache[$key][0] > microtime(true)) return $cache[$key][1];
+        $value = $operation();
+        $ttl = $this->cacheOptions[1];
+        if (self::plain($value) && count($cache ?? []) < 256 && $ttl >= 0) {
+            $cache[$key] = [$ttl ? microtime(true) + $ttl : INF, $value];
+        }
+        return $value;
+    }
+
+    public static function invalidate(): void
+    {
+        $ctx = \Webman\Context::get('cms.context');
+        if ($ctx) unset($ctx->memo['query.reads']);
+    }
+    /** ThinkPHP 5 consumed query options after each terminal operation. */
+    private function consume(callable $operation, ?string $method = null, array $args = []) {
+        $table=$this->query->getOption('table');
+        try {
+            if ($method !== null) return $this->read($operation, $method, $args);
+            self::invalidate();
+            return $operation();
+        }
+        finally { $this->cacheOptions=null; $this->query->removeOption();if($table!==null)$this->query->table($table); }
+    }
+    public function select($data=null) { return $this->consume(function()use($data){$v=$data===false?$this->query->fetchSql(true)->select():($data===null?$this->query->select():$this->query->select($data));return is_object($v)&&method_exists($v,'toArray')?$v->toArray():$v;}, __FUNCTION__, [$data]); }
+    public function find($data=null) { return $this->consume(function()use($data){$v=$data===null?$this->query->find():$this->query->find($data);return is_object($v)&&method_exists($v,'toArray')?$v->toArray():$v;}, __FUNCTION__, [$data]); }
     public function getField($field,$separator=null) {
         if($separator==true)return $this->column($field);
         if(str_contains($field,','))return $this->column($field,trim(explode(',',$field)[0]));
@@ -73,7 +122,7 @@ final class Query
         $rows=max(1,(int)$rows); $count=clone $this;
         $count->query->removeOption('field')->removeOption('order')->removeOption('limit');
         $total=$simple?null:$count->query->count();
-        $items=$this->consume(fn()=>$this->query->page($page,$rows+($simple?1:0))->select()->toArray());
+        $items=$this->consume(fn()=>$this->query->page($page,$rows+($simple?1:0))->select()->toArray(), "page", [$page,$rows,$simple]);
         $driver=($config['type']??'eyou')==='mobile'?'Mobile':'Eyou';
         $class=__NAMESPACE__.'\\paginator\\driver\\'.$driver;
         return new $class($items,$rows,$page,$total,$simple,$config);
@@ -85,7 +134,8 @@ final class Query
         if($method==='setInc') return $this->consume(fn()=>$this->query->inc($args[0],$args[1]??1)->update());
         if($method==='setDec') return $this->consume(fn()=>$this->query->dec($args[0],$args[1]??1)->update());
         if($method==='setField') return $this->consume(fn()=>$this->query->update([$args[0]=>$args[1]]));
-        if(in_array($method,['value','column','count','sum','avg','min','max','insert','insertGetId','insertAll','update','delete','execute','query'],true))return $this->consume(fn()=>$this->query->$method(...$args));
+        if(in_array($method,['value','column','count','sum','avg','min','max'],true))return $this->consume(fn()=>$this->query->$method(...$args), $method, $args);
+        if(in_array($method,['insert','insertGetId','insertAll','update','delete','execute','query'],true))return $this->consume(fn()=>$this->query->$method(...$args));
         $value=$this->query->$method(...$args);
         return $value===$this->query?$this:$value;
     }

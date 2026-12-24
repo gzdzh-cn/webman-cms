@@ -59,6 +59,7 @@ final class Cache
     public static function delete($key): bool {return self::rm($key);}
     public static function clear(...$args): bool {
         \app\cms\cache\CacheStorage::clear();
+        Query::invalidate();
         return true;
     }
     public static function tag(...$args): self {return new self();}
