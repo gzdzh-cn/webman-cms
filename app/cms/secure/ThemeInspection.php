@@ -24,6 +24,17 @@ final class ThemeInspection
                 if (!self::legacyPage($relative)) $blocking[] = $issue;
                 continue;
             }
+            if (!self::legacyPage($relative)) {
+                $executable = preg_replace('~\{(?:(?:eyou|webman):)?literal\}.*?\{/(?:(?:eyou|webman):)?literal\}~is','',$source);
+                preg_match_all('~\{(?:(?:eyou|webman):)?(?:include|extend|layout)\b[^}]*?\b(?:file|name)\s*=\s*(["\x27])(.+?)\1~is',$executable,$refs);
+                foreach ($refs[2] as $paths) foreach (explode(',',$paths) as $ref) {
+                    $ref = str_replace('\\','/',trim($ref));
+                    if (preg_match('~(?:^|/)\.\.(?:/|$)|^[a-z]+:~i',$ref)
+                        || (preg_match('~^(?:/|\./)~',$ref) && !preg_match('~^(?:/|\./)template/(?:pc/|mobile/|'.preg_quote(basename($label),'~').'/)~',$ref))) {
+                        $blocking[] = $label.'/'.$relative.' 引用了主题外的模板';
+                    }
+                }
+            }
             if (preg_match('~^(?:pc|mobile)/(?:lists_|view_)[^/]+\.html?$~i', str_replace('\\', '/', $relative))
                 && (trim($source) === '' || preg_match('~^<p>网站不用到该模板，需要的请自行编写</p>$~u', trim($source)))) {
                 $issues[] = $label . '/' . $relative . ' 第1行：模板为空或占位，尚未提供此页面';

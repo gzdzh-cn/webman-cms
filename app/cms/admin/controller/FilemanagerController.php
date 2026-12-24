@@ -3,6 +3,8 @@ namespace app\cms\admin\controller;
 
 use app\cms\service\TemplateFileService;
 use app\cms\service\ThemeService;
+use app\cms\service\ThemeSwitch;
+use app\cms\admin\support\LanguageAdminSecurity;
 use app\cms\service\ThemeImport;
 use app\cms\CmsContext;
 use app\cms\ThemeCatalog;
@@ -14,7 +16,7 @@ use support\Response;
 
 class FilemanagerController extends \plugin\admin\app\controller\Base
 {
-    protected $noNeedAuth = ['themes', 'activate', 'preview', 'importtheme'];
+    protected $noNeedAuth = ['themes', 'activate', 'preview', 'importtheme', 'preflight'];
     protected function roleIds(): array { return (array)(admin()['roles'] ?? []); }
     public function index(Request $request): Response
     {
@@ -31,7 +33,8 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         if (!$this->canReadThemes()) return $this->result(2, '无模板管理读取权限')->withStatus(403);
         try {
             $data = (new ThemeService())->listing($request->get());
-            $data['permissions'] = ['activate' => $this->canWrite('edit')];
+            $data['csrf'] = LanguageAdminSecurity::token($request);
+            $data['permissions'] = ['activate' => $this->canWrite('edit') && (new ThemeSwitch())->canManage()];
             $data['permissions']['import'] = !$data['readonly'] && $data['permissions']['activate'] && $this->canWrite('newfile');
             $data['import_limit'] = ThemeImport::limit();
             return $this->result(0, 'ok', $data);
@@ -52,6 +55,7 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         if (!$file instanceof \Webman\Http\UploadFile || !$file->isValid()
             || !preg_match('/\.zip$/iD',(string)$file->getUploadName())) return $this->result(1,'请选择 ZIP 压缩包');
         try {
+            LanguageAdminSecurity::assertWrite($request);
             $result = (new ThemeImport())->process($file->getPathname(),$request->post(),$request->session());
             return $this->result(0,'ok',$result);
         } catch (\InvalidArgumentException $error) {
@@ -61,14 +65,24 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         }
     }
 
-    public function activate(Request $request): Response
+    public function preflight(Request $request): Response { return $this->switchAction($request,'preflight'); }
+    public function activate(Request $request): Response { return $this->switchAction($request,'activate'); }
+
+    private function switchAction(Request $request, string $action): Response
     {
-        if ($request->method() !== 'POST') return response('Method Not Allowed', 405);
-        if (!$this->canReadThemes() || !$this->canWrite('edit')) return $this->result(2, '无独立的模板文件写入权限')->withStatus(403);
-        $origin = rtrim((string)$request->header('origin', ''), '/');
-        if ($origin === '' || strcasecmp($origin, CmsContext::current()->origin()) !== 0) return $this->result(1, '请从当前后台页面提交操作')->withStatus(403);
-        try { return $this->result(0, '模板已启用', (new ThemeService())->activate($request->post())); }
-        catch (\InvalidArgumentException|\RuntimeException $error) { return $this->result(1, $error->getMessage()); }
+        if ($request->method() !== 'POST') return response('Method Not Allowed',405);
+        $service = new ThemeSwitch();
+        if (!$this->canReadThemes() || !$this->canWrite('edit') || !$service->canManage()) {
+            return $this->result(2,'全站切换需要模板编辑权限及完整语言范围')->withStatus(403);
+        }
+        try {
+            LanguageAdminSecurity::assertWrite($request);
+            return $this->result(0,'ok',$service->$action($request));
+        } catch (\InvalidArgumentException $error) {
+            return $this->result(1,$error->getMessage());
+        } catch (\Throwable $error) {
+            return $this->result(1,'切换未完成，请刷新核对当前模板及切换记录');
+        }
     }
 
     /** Authenticated homepage preview never persists the selected theme. */

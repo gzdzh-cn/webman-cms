@@ -4,6 +4,18 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>网站模板</title>
 <link rel="stylesheet" href="<?= htmlspecialchars(\app\cms\AssetManifest::url('/app/admin/admin/css/cms-page-adapters.css?v=20261105-adapters1'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
 <link rel="stylesheet" href="<?= htmlspecialchars(\app\cms\AssetManifest::url('/app/admin/admin/css/cms-template-manager.css?v=20261106-template-dialog1'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+<style>
+#switch-dialog{width:min(720px,94vw)!important;max-height:85dvh;box-sizing:border-box}
+#switch-dialog[open]{display:flex;flex-direction:column}
+#switch-dialog section{overflow:auto;min-height:0;overflow-wrap:anywhere;padding:4px 0}
+#switch-dialog footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px}
+#switch-dialog header,#switch-dialog footer{flex:none}
+#switch-missing:empty,#switch-risk[hidden]{display:none}
+#switch-missing:not(:empty){color:#974500}
+#switch-risk input{vertical-align:middle;margin-right:6px}
+#switch-dialog :disabled{opacity:.55;cursor:not-allowed}
+#theme-summary{overflow-wrap:anywhere;line-height:1.8}
+</style>
 </head>
 <body class="cms-page-adapted cms-template-page" data-cms-module-tabs="multiple">
 <div class="cms-module-navigation cms-template-navigation"><nav class="cms-module-tabs" aria-label="模板管理">
@@ -11,8 +23,8 @@
 <a href="/web-admin/filemanager/index?section=files" id="files-link">模板文件</a>
 </nav></div>
 <main class="cms-page-panel" aria-label="网站模板">
-<header class="cms-filterbar" data-cms-filter><label>语言 <select id="language" aria-label="当前语言"></select></label><button id="reload" type="button" class="cms-template-refresh" aria-label="刷新列表" title="刷新列表"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="import-open" class="cms-primary-action" type="button" hidden>导入主题 ZIP</button></header>
-<p class="cms-template-note">选择当前语言使用的模板，可先预览电脑端和手机端效果。</p>
+<header class="cms-filterbar" data-cms-filter><label>语法 <select id="dialect"><option value="">全部模板</option><option value="eyou">EyouCMS</option><option value="webman">Webman</option></select></label><label hidden>语言 <select id="language" aria-label="当前语言"></select></label><button id="reload" type="button" class="cms-template-refresh" aria-label="刷新列表" title="刷新列表"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="import-open" class="cms-primary-action" type="button" hidden>导入主题 ZIP</button></header>
+<p class="cms-template-note" id="theme-summary"></p>
 <div id="message" role="status" aria-live="polite"></div><div class="cms-theme-grid" id="themes"></div>
 <p class="cms-template-footnote">新增模板后点击刷新即可显示。模板文件不完整也可启用，访问缺失页面时将显示错误。</p>
 </main>
@@ -33,12 +45,22 @@
 <p id="theme-check-note">缺失文件不影响启用；访问缺失的页面时将显示错误。</p>
 <ul id="theme-check-list" class="cms-theme-missing"></ul>
 </dialog>
+<dialog id="switch-dialog" class="cms-theme-check-dialog" aria-labelledby="switch-title" data-cms-dialog-kind="picker">
+<header><h2 id="switch-title">确认切换网站模板</h2><button type="button" id="switch-cancel">取消</button></header>
+<section><p id="switch-mode"></p><ul id="switch-targets"></ul>
+<p>已通过语法、安全及电脑和手机首页检查。所有语言将同步更新，网站内容保持原样。</p>
+<ul id="switch-missing" class="cms-theme-missing"></ul>
+<label id="switch-risk" hidden><input type="checkbox" id="switch-accept">我已了解上述缺页将显示错误，仍要继续</label>
+<p id="switch-status" role="alert"></p></section>
+<footer><button class="cms-primary-action" type="button" id="switch-submit">确认切换</button></footer>
+</dialog>
 <script>
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id),base='/web-admin/filemanager/',defaultCover=<?= json_encode(\app\cms\AssetManifest::url('/app/admin/admin/images/theme-cover-default.svg?v=20261106-cards1'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?>;
 let lang=new URLSearchParams(location.search).get('lang')||'',busy=false,detailsTrigger=null;
 const pendingWrites=new WeakMap();
+let csrf='',catalog=null,choice=null;
 let importLimit=0,token='',uploading=false;
 const dialog=$('import-dialog'),form=$('import-form'),archive=$('import-archive'),nameInput=$('import-name');
 function resetCheck(){
@@ -61,7 +83,7 @@ form.onsubmit=async event=>{
     const file=archive.files[0],status=$('import-status');
     if(!file||file.size>importLimit){status.textContent='请选择不超过 '+Math.floor(importLimit/1024)+' KiB 的 ZIP 文件';return;}
     const body=new FormData();
-    body.append('archive',file);body.append('theme',nameInput.value);body.append('lang',lang);
+    body.append('csrf',csrf);body.append('archive',file);body.append('theme',nameInput.value);body.append('lang',lang);
     body.append('step',token?'confirm':'check');body.append('token',token);
     uploading=true;
     const inputs=dialog.querySelectorAll('input,button');
@@ -88,21 +110,21 @@ form.onsubmit=async event=>{
 };
 async function withPendingWrite(enabled,run){if(!enabled)return run();const roots=[document.body,...document.querySelectorAll('dialog[open]')];roots.forEach(root=>{pendingWrites.set(root,(pendingWrites.get(root)||0)+1);root.setAttribute('data-cms-submit-busy','');root.setAttribute('aria-busy','true')});try{return await run()}finally{roots.forEach(root=>{const count=(pendingWrites.get(root)||1)-1;if(count)pendingWrites.set(root,count);else{pendingWrites.delete(root);root.removeAttribute('data-cms-submit-busy');root.removeAttribute('aria-busy')}})}}
 async function api(action,data,post=false){return withPendingWrite(post,async()=>{
-    const response=await fetch(base+action+(post?'':'?'+new URLSearchParams(data)),{method:post?'POST':'GET',headers:{'Accept':'application/json',...(post?{'Content-Type':'application/x-www-form-urlencoded'}:{})},body:post?new URLSearchParams(data):undefined,credentials:'same-origin'});
+    const response=await fetch(base+action+(post?'':'?'+new URLSearchParams(data)),{method:post?'POST':'GET',headers:{'Accept':'application/json',...(post?{'Content-Type':'application/x-www-form-urlencoded'}:{})},body:post?new URLSearchParams({...data,csrf}):undefined,credentials:'same-origin'});
     let result;try{result=await response.json();}catch{throw Error('请求失败，请检查登录状态');}
     if(result.code!==0)throw Error(result.msg||'操作失败');return result.data;
 })}
 function el(tag,text,className){const item=document.createElement(tag);if(text!==undefined)item.textContent=text;if(className)item.className=className;return item;}
 function message(text,state=''){ $('message').textContent=text;$('message').dataset.state=state; }
 function controls(disabled){
-    $('language').disabled=disabled;$('reload').disabled=disabled;
+    $('dialect').disabled=disabled;$('language').disabled=disabled;$('reload').disabled=disabled;
     for(const button of $('themes').querySelectorAll('button'))button.disabled=disabled||button.dataset.available!=='1';
 }
 function links(){for(const [id,section]of[['themes-link','themes'],['files-link','files']])$(id).href=base+'index?'+new URLSearchParams({section,lang});}
 function showDetails(theme,trigger){
     detailsTrigger=trigger;
     $('theme-check-title').textContent=theme.name+' · 适配详情';
-    $('theme-check-note').textContent=theme.supported===false?'存在不支持的模板内容，当前无法启用；请按下列文件和行号修正。':theme.mode_compatible===false?'当前模板与网站模板模式不匹配。': '官网可用，会员及支付功能未提供。缺失或占位模板需另行补充，访问缺失页面时将显示错误。';
+    $('theme-check-note').textContent=theme.supported===false?'存在不支持的模板内容，当前无法启用；请按下列文件和行号修正。': '官网可用，会员及支付功能未提供。缺失或占位模板需另行补充，访问缺失页面时将显示错误。';
     $('theme-check-list').replaceChildren(...[...theme.missing,...(theme.issues||[])].map(issue=>el('li',issue)));
     $('theme-check-dialog').showModal();
 }
@@ -124,11 +146,6 @@ function cover(theme){
     showImage(thumbnail||defaultCover,!thumbnail);
     return link;
 }
-function modeMessage(theme,data){
-    const mode=data.template_mode==='webman'?'Webman':'EyouCMS 兼容';
-    const unsupported=theme.dialect==='mixed'?'混合标签模板':theme.dialect==='webman'?'Webman 模板':'EyouCMS 模板';
-    return '当前为 '+mode+' 模式，不支持 '+unsupported;
-}
 function card(theme,data){
     const item=el('article',undefined,'cms-theme-card'+(theme.current?' current':'')),summary=el('div',undefined,'cms-theme-summary'),heading=el('h2',theme.name);
     if(theme.current)heading.append(el('span','正在使用','cms-theme-badge'));
@@ -138,7 +155,7 @@ function card(theme,data){
     if(theme.devices.pc)devices.append(el('span',theme.devices.mobile?'电脑端':'仅电脑端'));
     if(theme.devices.mobile)devices.append(el('span',theme.devices.pc?'手机端':'仅手机端'));
     devices.append(el('span',theme.dialect_label||'未识别'));summary.append(devices);
-    if(theme.mode_compatible===false)summary.append(el('p',modeMessage(theme,data),'cms-theme-compatibility'));
+    if(theme.version)devices.append(el('span','v'+theme.version));
     if(theme.supported!==false&&theme.mode_compatible!==false)summary.append(el('p','官网可用，会员及支付功能未提供','cms-theme-compatibility'));
     if(theme.supported===false)summary.append(el('p','包含不支持的模板内容，无法启用','cms-theme-compatibility'));
     if(!theme.valid)summary.append(el('p','待适配当前站点','cms-theme-compatibility'));
@@ -155,8 +172,7 @@ function card(theme,data){
     const canonicalize=theme.current&&data.stored_theme!==theme.key;
     const button=el('button',theme.current?(canonicalize?'保存当前模板':'已启用'):'启用模板',theme.current&&!canonicalize?'cms-theme-active':'cms-primary-action');
     button.type='button';button.dataset.available=data.permissions.activate&&theme.mode_compatible!==false&&theme.supported!==false&&(!theme.current||canonicalize)?'1':'0';button.disabled=button.dataset.available!=='1';
-    if(!data.permissions.activate)button.title='需要独立的模板文件编辑权限';
-    else if(theme.mode_compatible===false)button.title=modeMessage(theme,data);
+    if(!data.permissions.activate)button.title='需要模板编辑权限及完整语言范围';
     else if(theme.supported===false)button.title='模板包含不支持的内容，请查看适配详情';
     else if(!theme.valid)button.title='可启用此模板；访问缺失页面时将显示错误';
     button.addEventListener('click',()=>activate(theme));actions.append(button);summary.append(actions);item.append(cover(theme),summary);return item;
@@ -168,15 +184,50 @@ async function listing(){
         importLimit=data.import_limit;$("import-open").hidden=!data.permissions.import;
         document.querySelector('.cms-template-footnote').textContent=data.readonly?'主题已内置于二进制，可预览和切换；新增或修改主题需重新构建。':'新增模板后点击刷新即可显示。模板文件不完整也可启用，访问缺失页面时将显示错误。';
         $('language').replaceChildren(...data.languages.map(item=>{const option=el('option',item.title+' ('+item.mark+')'+(Number(item.status)===1?'':' · 已停用'));option.value=item.mark;option.selected=item.mark===lang;return option;}));
-        $('themes').replaceChildren(...data.themes.map(theme=>card(theme,data)));
+        catalog=data;csrf=data.csrf;
+        $('theme-summary').textContent='当前模板　'+(data.themes.find(t=>t.current)?.name||data.current)+'　·　'+modeName(data.template_mode)+'　｜　切换范围为全站所有语言';
+        renderCards();
         message(data.themes.length?(data.permissions.activate?'':'当前账号可查看和预览，启用需要模板编辑权限。'):'未找到网站模板，请检查模板目录');
     }catch(error){message(error.message,'error');}finally{busy=false;controls(false);}
 }
-async function activate(theme){
-    if(busy)return;busy=true;controls(true);message('正在启用 '+theme.name+'…');
-    try{await api('activate',{lang,theme:theme.key},true);busy=false;await listing();message('已为当前语言启用 '+theme.name);}
-    catch(error){message(error.message,'error');}finally{busy=false;controls(false);}
+function modeName(mode){return mode==='webman'?'Webman':'EyouCMS'}
+function renderCards(){
+    if(!catalog)return;
+    const filter=$('dialect').value,rows=catalog.themes.filter(t=>!filter||t.dialect===filter);
+    $('themes').replaceChildren(...rows.map(theme=>card(theme,catalog)));
+    if(!rows.length)$('themes').append(el('p','没有匹配的模板'));
 }
+$('dialect').onchange=renderCards;
+const switchDialog=$('switch-dialog');
+switchDialog.oncancel=event=>{if(busy)event.preventDefault()};
+$('switch-cancel').onclick=()=>{if(!busy)switchDialog.close()};
+$('switch-accept').onchange=()=>{$('switch-submit').disabled=busy||!$('switch-accept').checked};
+async function activate(theme){
+    if(busy)return;
+    busy=true;controls(true);message('正在检查全部语言并试渲染首页…');
+    try{
+        const input={theme:theme.key};
+        const check=await api('preflight',input,true);
+        choice={...input,token:check.token};
+        $('switch-mode').textContent=modeName(check.from_mode)+' → '+modeName(check.mode)+'　·　全站所有语言';
+        $('switch-targets').replaceChildren(...Object.entries(check.to).map(([key,value])=>el('li',key+'　'+check.from[key]+' → '+value)));
+        $('switch-missing').replaceChildren(...check.missing.map(item=>el('li',item)));
+        $('switch-risk').hidden=!check.missing.length;
+        $('switch-accept').checked=false;
+        $('switch-submit').disabled=!!check.missing.length;
+        $('switch-status').textContent='';message('');switchDialog.showModal();
+    }catch(error){message(error.message,'error')}finally{busy=false;controls(false)}
+}
+$('switch-submit').onclick=async()=>{
+    if(busy||!choice)return;
+    busy=true;controls(true);$('switch-submit').disabled=true;$('switch-cancel').disabled=true;
+    $('switch-status').textContent='正在切换并验证各语言的首页…';
+    try{
+        const result=await api('activate',{...choice,confirm_missing:$('switch-accept').checked?'1':'0'},true);
+        switchDialog.close();busy=false;await listing();message('已完成全站切换，当前语法为 '+modeName(result.mode));
+    }catch(error){$('switch-status').textContent=error.message+'。请取消后重新检查。'}
+    finally{busy=false;controls(false);$('switch-cancel').disabled=false}
+};
 $('reload').addEventListener('click',listing);
 $('language').addEventListener('change',()=>{lang=$('language').value;listing();});
 $('theme-check-close').addEventListener('click',()=>$('theme-check-dialog').close());

@@ -101,6 +101,8 @@ class AccessControl implements MiddlewareInterface
         $controller = (string)$request->controller;
         $action = strtolower((string)$request->action);
         if ($controller === \plugin\admin\app\controller\DatabasebackupController::class) return true;
+        if ($controller === \plugin\admin\app\controller\FilemanagerController::class
+            && ($action === 'preflight' || ($action === 'importtheme' && $request->post('step') !== 'confirm'))) return true;
         $actions = [
             \plugin\admin\app\controller\UpdateController::class => ['start'],
             \plugin\admin\app\controller\IndexController::class => ['restartstart'],

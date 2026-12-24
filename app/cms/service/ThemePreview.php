@@ -17,6 +17,14 @@ final class ThemePreview
         $previous = CmsContext::current();
         try {
             ThemeCatalog::root($theme,$device);
+            // A trial render must not see the admin POST, session or confirmation credentials.
+            $host = $request->host();
+            if (!preg_match('/^[a-zA-Z0-9.:\[\]-]+$/D',$host)) throw new \InvalidArgumentException('站点来源无效');
+            $path = '/web-admin/filemanager/preview?'.http_build_query(['lang'=>$lang,'goto'=>$device]);
+            $ua = $device === 'mobile' ? 'Mozilla/5.0 (iPhone) Mobile' : 'Mozilla/5.0';
+            $request = new Request("GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: $ua\r\nAccept: text/html\r\n\r\n");
+            $request->context['session'] = new GenerationSession();
+            $request->context['sid'] = $request->context['session']->getId();
             $context = new CmsContext($request);
             $context->parameters = ['lang'=>$lang,'goto'=>$device];
             CmsContext::set($context);
