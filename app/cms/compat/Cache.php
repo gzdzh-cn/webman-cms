@@ -31,9 +31,19 @@ final class Cache
             $scope=[$context->origin(),$context->lang,$context->device,$context->theme,$context->site,
                 $context->module,$context->controller,$context->action,$context->tid,$context->aid,
                 $context->parameters,$context->config,$context->global];
-            $key=hash('sha256',serialize($scope)).':'.$key;
+            $key=self::scopeDigest($context, $scope).':'.$key;
         }
         return self::directory().'/'.self::generation().'-'.hash('sha256',$key).'.cache';
+    }
+    /** Retain only this request's last exact input. Nested config can mutate during a render. */
+    private static function scopeDigest(\app\cms\CmsContext $context, array $scope): string
+    {
+        $bytes = serialize($scope);
+        $previous = $context->memo['cache.scope.digest'] ?? null;
+        if ($previous !== null && $previous[0] === $bytes) return $previous[1];
+        $digest = hash('sha256', $bytes);
+        if (strlen($bytes) <= 524288) $context->memo['cache.scope.digest'] = [$bytes, $digest];
+        return $digest;
     }
     public static function get($key,$default=false) {
         $path=self::path((string)$key);
