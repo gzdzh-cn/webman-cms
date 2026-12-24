@@ -33,3 +33,11 @@ foreach (['pc','mobile'] as $device) {
     }
 }
 echo "Model-specific webman pages OK\n";
+
+foreach (['pc','mobile'] as $device) {
+    $dir = "$root/template/webman-default/$device";
+    foreach (['header'=>['language','searchform','channel'], 'footer'=>['links','diyurl']] as $page=>$tags) {
+        $source = file_get_contents("$dir/$page.htm");
+        foreach ($tags as $tag) if (!str_contains($source, '{webman:'.$tag.' ')) throw new RuntimeException("$device/$page lacks $tag");
+    }
+}
