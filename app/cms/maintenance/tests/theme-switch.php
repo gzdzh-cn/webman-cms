@@ -50,3 +50,15 @@ foreach ([[42,'changed','old'],[43,'main','main'],[43,null,'main']] as [$id,$con
     if (\app\cms\template\TemplateMode::selectedTheme($state,'qt',$id,$config)!==$expected) throw new RuntimeException('Language mark reuse');
 }
 echo "Recreated languages inherit current theme OK\n";
+
+$committed = $original + ['revision'=>3];
+ThemeSwitch::assertRecoverable($committed,$committed);
+foreach (['revision'=>4,'ids'=>['cn'=>3],'mode'=>'webman','themes'=>['cn'=>'another']] as $key=>$value) {
+    try {
+        ThemeSwitch::assertRecoverable([$key=>$value]+$committed,$committed);
+        throw new LogicException("Overwriting a changed $key");
+    } catch (InvalidArgumentException $error) {
+        if (!str_contains($error->getMessage(),'未覆盖')) throw $error;
+    }
+}
+echo "Recovery concurrency guard OK\n";

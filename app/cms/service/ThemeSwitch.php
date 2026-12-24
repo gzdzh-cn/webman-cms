@@ -10,7 +10,6 @@ use app\cms\repository\CmsRepository;
 use app\cms\secure\ThemeInspection;
 use app\cms\template\TemplateMode;
 use InvalidArgumentException;
-use RuntimeException;
 use support\Request;
 
 /** Serialize writers, including template edits. Readers pin the committed selection. */
@@ -158,6 +157,16 @@ final class ThemeSwitch
             'to'=>$plan['target']['themes'],'mode'=>$plan['target']['mode'],'missing'=>$plan['missing']];
     }
 
+    /** A competing change must never be overwritten by a delayed health check. */
+    public static function assertRecoverable(array $current, array $committed): void
+    {
+        foreach (['revision','ids','mode','themes'] as $key) {
+            if ($current[$key] !== $committed[$key]) {
+                throw new InvalidArgumentException('首页检查失败，站点已变化，未覆盖后续操作，请核对切换记录');
+            }
+        }
+    }
+
     public function rollback(Request $request): array
     {
         return $this->activate($request,true);
@@ -190,13 +199,11 @@ final class ThemeSwitch
             } catch (\Throwable $error) {
                 $conn->transaction(function () use ($before,$after) {
                     $current = $this->selection(true);
-                    if ($current['revision'] !== $after['revision'] || $current['ids'] !== $before['ids']) {
-                        throw new RuntimeException('健康检查失败，站点已变化，未覆盖后续操作');
-                    }
+                    self::assertRecoverable($current,$after);
                     $this->status($after['revision'],'failed');
                     $this->persist($current,$before,'recovered');
                 });
-                throw new RuntimeException('切换后首页检查失败，已自动恢复原模板',0,$error);
+                throw new InvalidArgumentException('切换后首页检查失败，已自动恢复原模板',0,$error);
             }
             $this->status($after['revision'],'success');
             $admin = CmsContext::current();
