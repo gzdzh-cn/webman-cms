@@ -72,3 +72,9 @@ foreach (['pc','mobile'] as $device) {
         if (!str_contains($gallery,$part)) throw new RuntimeException("Gallery missing $device/$part");
     }
 }
+foreach (['pc','mobile'] as $device) {
+    $download = file_get_contents("$root/template/webman-default/$device/view_download.htm");
+    foreach (['downcount','extract_code','neighbors.htm','arcclick'] as $part) {
+        if (!str_contains($download,$part)) throw new RuntimeException("Download missing $device/$part");
+    }
+}
