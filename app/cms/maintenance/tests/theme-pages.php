@@ -18,3 +18,7 @@ echo "Webman theme pages OK\n";
 foreach (glob($root.'/template/webman-default/*/*.htm') as $file) {
     if (str_contains(file_get_contents($file),'/template/webman-default/')) throw new RuntimeException("Non-portable resource in $file");
 }
+foreach (['pc'=>6,'mobile'=>8] as $device=>$size) {
+    $source=file_get_contents("$root/template/webman-default/$device/lists_product.htm");
+    if (!str_contains($source,"{webman:list pagesize='$size'")) throw new RuntimeException("Product pagination mismatch on $device");
+}
