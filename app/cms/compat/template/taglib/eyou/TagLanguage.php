@@ -44,8 +44,8 @@ class TagLanguage extends Base
     public function getLanguage($type = 'default', $limit = '', $currentclass = '')
     {
         $this->currentclass = $currentclass;
-        $policy = new \app\cms\service\LanguagePolicy();
-        if (!$policy->enabled() || !$policy->settings()['web_language_switch']) return [];
+        $settings = \app\cms\CmsContext::current()->global;
+        if (empty($settings['cms_multilingual_enabled']) || empty($settings['web_language_switch'])) return [];
         
         $map = ['status'=>1];
         if ('default' == $type) {
@@ -55,6 +55,7 @@ class TagLanguage extends Base
         $result = M("language")->where($map)
             ->order('sort_order asc')
             ->limit($limit)
+            ->cache(true, 0, 'language')
             ->select();
 
         /*去掉入口文件*/
