@@ -1,8 +1,22 @@
 {webman:include file='head.htm' /}{webman:include file='header.htm' /}<main id="main-content"><div class="container detail-breadcrumb breadcrumb">{webman:position symbol=' / ' /}</div><article class="article-shell container"><header class="article-heading"><h1>{$webman.field.title}</h1><div class="article-meta"><time>发布时间：{$webman.field.add_time|MyDate='Y-m-d',###}</time>{webman:notempty name='$webman.field.author'}<span>作者：{$webman.field.author}</span>{/webman:notempty}<span>浏览：{webman:arcclick /}</span></div></header><div class="article-body rich-content">{$webman.field.content}</div>{webman:include file='topics.htm' /}
+{webman:include file='neighbors.htm' /}
 <aside class="reading" aria-label="相关阅读">
     <h2>相关阅读</h2>
     {webman:artlist loop='10' orderby='rand'}
     <a class="report-link" href="{$field.arcurl}">{$field.title}</a>
     {/webman:artlist}
 </aside>
-{webman:include file='neighbors.htm' /}</article></main>{webman:include file='footer.htm' /}
+{webman:type typeid='3'}
+<aside class="reading article-catalog">
+    <h2><a href="{$field.typeurl}">{$field.typename}</a></h2>
+    <div class="case-grid">
+        {webman:artlist typeid='3' loop='5' id='product'}
+        <a class="case-item" href="{$product.arcurl}">
+            <img loading="lazy" src="{$product.litpic}" alt="">
+            <strong>{$product.title}</strong>
+        </a>
+        {/webman:artlist}
+    </div>
+</aside>
+{/webman:type}
+</article></main>{webman:include file='footer.htm' /}

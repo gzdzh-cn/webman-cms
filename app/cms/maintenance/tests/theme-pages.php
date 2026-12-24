@@ -109,3 +109,7 @@ foreach (['pc','mobile'] as $device) {
         if (!str_contains($head, $part)) throw new RuntimeException("Missing $device SEO title");
     }
 }
+foreach (['pc'=>5,'mobile'=>6] as $device=>$count) {
+    $html = file_get_contents("$root/template/webman-default/$device/view_article.htm");
+    if (!str_contains($html,"artlist typeid='3' loop='$count'")) throw new RuntimeException('Article product recommendations');
+}
