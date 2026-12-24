@@ -1,11 +1,11 @@
 <header class="site-header" data-site-header>
     <div class="container header-inner"><a class="brand" href="{webman:global name='web_cmsurl' /}/"
-            aria-label="{webman:global name='web_name' /} 首页">{webman:notempty name='$webman.global.web_logo'}<img
-                class="brand-logo" src="{webman:global name='web_logo' /}"
+            aria-label="{webman:global name='web_name' /} 首页">{webman:if condition="!empty($webman.global.web_attr_13) || !empty($webman.global.web_logo)"}<img
+                class="brand-logo" src="{$webman.global.web_attr_13|default=$webman.global.web_logo}"
                 alt="{webman:global name='web_name' /}">{webman:else /}<span class="brand-symbol"
                 aria-hidden="true"><svg viewBox="0 0 36 36" fill="none">
                     <path d="m4 8 6 22h6l4-12 4 12h6l5-22h-6l-3 13-4-13h-5l-4 13-3-13Z" fill="currentColor" />
-                </svg></span><span class="brand-name">{webman:global name='web_name' /}</span>{/webman:notempty}</a>
+                </svg></span><span class="brand-name">{webman:global name='web_name' /}</span>{/webman:if}</a>
         <nav class="site-nav" id="site-navigation" aria-label="主导航" data-site-nav>
             <ul class="nav-list">
                 <li class="nav-item"><a class="nav-link" href="{webman:global name='web_cmsurl' /}/">首页</a></li>
