@@ -28,6 +28,7 @@ class File
 {
     protected $cacheFile;
     private \app\cms\security\TemplateCache $secureCache;
+    private bool $persistent = true;
 
     public function __construct(string $mode = 'eyou', int $lifetime = 0)
     {
@@ -56,7 +57,25 @@ class File
      */
     public function write($cacheFile, $content, bool $persist = true)
     {
-        $this->secureCache->write((string)$cacheFile, Runtime::rewriteCompiled((string)$content), $persist);
+        // Persistent bytes must use exactly the dialect checked by the AST policy.
+        $this->secureCache->write((string)$cacheFile, (string)$content, $persist);
+        $this->persistent = $persist;
+    }
+
+    private function executable(string $bytes): string
+    {
+        // Only deterministic compiler output. No rendered HTML, variables or
+        // dynamically expanded includes survive the render.
+        if (!$this->persistent || strlen($bytes) > 262144) return Runtime::rewriteCompiled($bytes);
+        static $programs = [];
+        $key = hash('sha256', $bytes);
+        if (isset($programs[$key])) return $programs[$key];
+        $program = Runtime::rewriteCompiled($bytes);
+        if (strlen($program) <= 524288) {
+            if (count($programs) >= 32) array_shift($programs);
+            $programs[$key] = $program;
+        }
+        return $program;
     }
 
     /**
@@ -69,7 +88,7 @@ class File
     {
         $bytes = $this->verifiedContent((string)$cacheFile);
         if ($bytes === null) throw new Exception('模板缓存完整性校验失败');
-        \app\cms\security\CompiledSnapshot::render($bytes, (array)$vars, function (string $snapshotUri, array $snapshotVars): void {
+        \app\cms\security\CompiledSnapshot::render($this->executable($bytes), (array)$vars, function (string $snapshotUri, array $snapshotVars): void {
         $this->cacheFile = $snapshotUri;
         $cacheFile = $snapshotUri;
         // PHP 7 returned empty for absent/numeric/boolean scalar offsets and
