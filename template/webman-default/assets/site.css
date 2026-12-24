@@ -66,3 +66,12 @@
     .slide-controls button{width:36px;height:34px}
     .report-link{gap:12px}
 }
+
+.facets{padding:0 0 26px;border-bottom:1px solid var(--line);margin-bottom:36px}
+.facet{display:grid;grid-template-columns:7em 1fr;gap:16px;padding:10px 0}
+.facet strong{padding-top:5px}
+.facet button,.facets>a{display:inline-block;background:none;color:#41536a;padding:5px 14px;border:0;border-radius:4px}
+.facet button:hover,.facets>a{color:var(--blue);background:#edf4ff}
+.facet button.active{background:var(--blue);color:white}
+.facets>a{margin-top:12px}
+@media(max-width:680px){.facet{grid-template-columns:1fr;gap:6px}.facet button{padding:8px 12px}}

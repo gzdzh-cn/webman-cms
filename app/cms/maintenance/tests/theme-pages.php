@@ -49,3 +49,9 @@ foreach (['pc'=>1,'mobile'=>3] as $device=>$position) {
     }
     if (str_contains($home,'.dirname') || str_contains($home,'assets/demo/')) throw new RuntimeException('Demo dependency');
 }
+foreach (['pc','mobile'] as $device) {
+    $list = file_get_contents("$root/template/webman-default/$device/lists_product.htm");
+    foreach (['{webman:screening ', '$field.resetUrl', '$choice.onClick', '$field.hidden'] as $binding) {
+        if (!str_contains($list, $binding)) throw new RuntimeException("Missing filter binding $device/$binding");
+    }
+}
