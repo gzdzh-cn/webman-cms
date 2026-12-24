@@ -41,3 +41,11 @@ foreach (['pc','mobile'] as $device) {
         foreach ($tags as $tag) if (!str_contains($source, '{webman:'.$tag.' ')) throw new RuntimeException("$device/$page lacks $tag");
     }
 }
+
+foreach (['pc'=>1,'mobile'=>3] as $device=>$position) {
+    $home = file_get_contents("$root/template/webman-default/$device/index.htm");
+    foreach (["{webman:adv pid='$position'",'modelsartlist','artlist','single_content','product-select'] as $part) {
+        if (!str_contains($home,$part)) throw new RuntimeException("Missing homepage binding $device/$part");
+    }
+    if (str_contains($home,'.dirname') || str_contains($home,'assets/demo/')) throw new RuntimeException('Demo dependency');
+}
