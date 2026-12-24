@@ -11,7 +11,9 @@ final class PublicCatalog extends Base
 {
     private const MODELS = [1=>'article',2=>'product',3=>'images',4=>'download',5=>'media',6=>'single',7=>'special',9=>'recruit'];
     private const ORDER = ['new'=>'add_time','now'=>'add_time','add_time'=>'add_time','update_time'=>'update_time',
-        'id'=>'aid','aid'=>'aid','hot'=>'click','click'=>'click','sort_order'=>'sort_order','price'=>'users_price'];
+        'pubdate'=>'add_time','id'=>'aid','aid'=>'aid','hot'=>'click','click'=>'click','sort_order'=>'sort_order',
+        'sortrank'=>'sort_order','weight'=>'sort_order','price'=>'users_price','users_price'=>'users_price',
+        'real_sales'=>'sales_num','sales_num'=>'sales_all'];
     private array $categories;
     private string $lang;
 
@@ -165,21 +167,49 @@ final class PublicCatalog extends Base
         $tid=(int)($p['typeid']??0);
         if ($tid) $query->whereIn('typeid',$this->descendants($tid));
         if ($channel=(int)($p['channelid']??$p['channel']??0)) $query->where('channel',$channel);
-        if (!empty($p['keyword'])) $query->whereLike('title','%'.$p['keyword'].'%');
+        if (!empty($p['notypeid'])) {
+            $excluded = array_map('intval',explode(',',str_replace('，',',',$p['notypeid'])));
+            $query->whereNotIn('typeid',$excluded);
+        }
+        $keywords = array_unique(array_filter(array_map('trim',preg_split('/[,，]/u', $p['keyword'] ?? $p['keywords'] ?? '')),'strlen'));
+        if (count($keywords)>32) throw new \InvalidArgumentException('关键词数量过多');
+        if ($keywords) {
+            $query->where(static function ($group) use ($keywords) {
+                foreach ($keywords as $word) {
+                    $like = '%'.addcslashes($word,'\\%_').'%';
+                    $group->whereOr('title','like',$like)->whereOr('seo_keywords','like',$like);
+                }
+            });
+        }
         if (!empty($p['exclude'])) $query->where('aid','<>',(int)$p['exclude']);
         if (!empty($p['aidlist'])) $query->whereIn('aid',array_map('intval',explode(',',$p['aidlist'])));
         $flags=['h'=>'is_head','c'=>'is_recom','a'=>'is_special','p'=>'is_litpic','j'=>'is_jump','s'=>'is_slide','r'=>'is_roll'];
-        foreach (explode(',',$p['flag']??'') as $flag) if (isset($flags[$flag])) $query->where($flags[$flag],1);
+        foreach (['flag'=>'=','noflag'=>'<>'] as $key=>$op) {
+            $columns = array_intersect_key($flags,array_flip(explode(',',$p[$key]??'')));
+            if ($columns) $query->where(static function ($group) use ($columns,$op) {
+                foreach ($columns as $column) $group->whereOr($column,$op,1);
+            });
+        }
         [$offset,$size]=self::window($p,15);
         $page=max(1,min(100000,(int)($p['page']??1)));
         $total=$paginate?(clone $query)->count():0;
-        $sort=self::ORDER[$p['orderby']??'']??'aid';
+        $by = $p['orderby'] ?? '';
+        $sort=self::ORDER[$by]??null;
         $order=strtolower($p['orderway']??$p['ordermode']??'desc')==='asc'?'asc':'desc';
-        $query->order($sort,$order);
+        if ($by==='rand' && !$paginate) $query->orderRaw('RAND()');
+        elseif ($sort === null && $by!=='rand') $query->order('sort_order','asc')->order('add_time','desc');
+        else {
+            $query->order($sort ?? 'add_time',$order);
+            if (in_array($sort,['sort_order','click','sales_num','sales_all','users_price'],true)) $query->order('add_time','desc');
+        }
         if ($sort!=='aid') $query->order('aid','desc');
         $rows=$query->limit($paginate?($page-1)*$size:$offset,$size)->select()->toArray();
         $rows=array_map(fn($row)=>$this->format($row,$p),$rows);
-        if ($paginate) return $this->pagination($rows,$page,$size,$total);
+        if ($paginate) {
+            $result = $this->pagination($rows,$page,$size,$total);
+            if (!$rows) $result['data'] = false;
+            return $result;
+        }
         $data=['data'=>$rows?:false];
         if ($tid && isset($this->categories[$tid])) $data['arctype']=$this->category($this->categories[$tid]);
         return $data;

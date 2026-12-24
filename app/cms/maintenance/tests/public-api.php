@@ -28,6 +28,17 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     checkApi(count($data['apiChannel'][1]['data'])===2,'channel');
     checkApi((int)$data['apiAd'][1]['data']['id']===1,'ad');
     checkApi((int)$data['apiArcview'][1]['data']['aid']===27,'detail');
+    $queries = $get($path,[
+        'apiList'=>'typeid=2&pagesize=2&orderby=aid&orderway=asc&page=2',
+        'apiList_2'=>'typeid=2&pagesize=2&page=999&ekey=2',
+        'apiArclist'=>'typeid=2&notypeid=10&keywords=网站,SEO&orderby=id&orderway=asc',
+        'apiArclist_2'=>'typeid=2&flag=h,p&ekey=2',
+    ])['data'];
+    checkApi(array_map('intval',array_column($queries['apiList'][1]['data'],'aid'))===[10,12],'ordered page');
+    checkApi($queries['apiList'][2]['data']===false && $queries['apiList'][2]['total']>0,'empty page');
+    $matches = $queries['apiArclist'][1]['data'];
+    checkApi($matches && !in_array(10,array_column($matches,'typeid')) && in_array(4,array_column($matches,'aid')),'keyword and excluded categories');
+    checkApi(!empty($queries['apiArclist'][2]['data']),'any matching flag');
     foreach (['apiCollect','apiLike','apiCouponList','apiCommentlist'] as $name) checkApi($get($path,[$name=>'aid=27'])['code']===0,$name);
 }
 echo "Public API OK\n";
