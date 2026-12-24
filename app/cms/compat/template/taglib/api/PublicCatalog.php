@@ -16,6 +16,25 @@ final class PublicCatalog extends Base
         'real_sales'=>'sales_num','sales_num'=>'sales_all'];
     private array $categories;
     private string $lang;
+    private array $extensions = [];
+    private array $fields = [];
+
+    /** One lookup per model for the current public result set. */
+    private function preload(array $rows): void
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            $aid = (int)$row['aid'];
+            if (!isset($this->extensions[$aid])) $ids[(int)$row['channel']][$aid] = $aid;
+        }
+        foreach ($ids as $channel=>$aids) {
+            $this->fields[$channel] ??= Db::name('channelfield')
+                ->where(['channel_id'=>$channel,'ifmain'=>0,'status'=>1])->column('*','name');
+            $table = self::MODELS[$channel].'_content';
+            $found = Db::name($table)->whereIn('aid',array_values($aids))->column('*','aid');
+            foreach ($aids as $aid) $this->extensions[$aid] = $found[$aid] ?? [];
+        }
+    }
 
     public function __construct()
     {
@@ -126,12 +145,15 @@ final class PublicCatalog extends Base
     private function extra(array $row,string $fields): array
     {
         $id=(int)$row['channel'];
-        $wanted=array_flip(explode(',',str_replace('，',',',$fields)));
-        $extra=Db::name(self::MODELS[$id].'_content')->where('aid',(int)$row['aid'])->find()?:[];
+        $this->preload([$row]);
+        $extra=$this->extensions[$row['aid']];
+        $wanted = $fields==='*' ? $this->fields[$id] : array_intersect_key($this->fields[$id],
+            array_flip(array_map('trim',explode(',',str_replace('，',',',$fields)))));
         if (!empty($extra['content_ey_m'])) $extra['content']=$extra['content_ey_m'];
         $visible=array_intersect_key($extra,$wanted);
-        unset($visible['id'],$visible['aid'],$visible['typeid'],$visible['add_time'],$visible['update_time']);
-        return $visible?(new FieldLogic())->getChannelFieldList($visible,$id,false,true):[];
+        unset($visible['id'],$visible['aid'],$visible['typeid'],$visible['add_time'],$visible['update_time'],
+            $visible['content_ey_m'],$visible['courseware'],$visible['admin_id'],$visible['users_id']);
+        return $visible?(new FieldLogic())->handleAddonFieldList($visible,$this->fields[$id],false,true):[];
     }
 
     private function format(array $row,array $p,bool $detail=false): array
@@ -145,8 +167,15 @@ final class PublicCatalog extends Base
         $row['real_sales']=$row['sales_num'];
         $row['sales_num']=$row['sales_all'];
         $row['seo_description']=text_msubstr($row['seo_description']?:$row['introduction'],0,(int)($p['infolen']??160),false);
-        $fields=($detail?'content,':'').($p['addfields']??'');
+        $fields=$p['addfields']??'';
+        if ($detail && $fields==='') $fields='*';
         if ($fields!=='') $row+=$this->extra($row,$fields);
+        if ($detail && in_array((int)$row['channel'],[2,3],true)) {
+            $row = view_logic((int)$row['aid'],(int)$row['channel'],$row,true);
+            foreach ($row['image_list'] as $i=>$image) {
+                $row['image_list'][$i]['image_url']=$this->get_default_pic($image['image_url']);
+            }
+        }
         return $row;
     }
 
@@ -204,7 +233,18 @@ final class PublicCatalog extends Base
         }
         if ($sort!=='aid') $query->order('aid','desc');
         $rows=$query->limit($paginate?($page-1)*$size:$offset,$size)->select()->toArray();
-        $rows=array_map(fn($row)=>$this->format($row,$p),$rows);
+        $this->preload(array_filter($rows,static fn($row)=>!empty($p['addfields']) || ($paginate && (int)$row['channel']===1)));
+        foreach ($rows as $i=>$row) {
+            $item=$this->format($row,$p);
+            if ($paginate) {
+                $content=(int)$row['channel']===1 ? ($this->extensions[$row['aid']]['content']??'') : '';
+                $item['content_img_list']=$this->get_content_img(htmlspecialchars_decode((string)$content));
+                $item['users_price_arr']=explode('.',sprintf('%.2f',$row['users_price']));
+                $item['comments']=0;
+                $item['seo_title']=$this->set_arcseotitle($item['typename'],$item['seo_title']??'');
+            }
+            $rows[$i]=$item;
+        }
         if ($paginate) {
             $result = $this->pagination($rows,$page,$size,$total);
             if (!$rows) $result['data'] = false;
@@ -217,7 +257,7 @@ final class PublicCatalog extends Base
 
     public function detail(array $p): array
     {
-        $aid=(int)($p['aid']??0);
+        $aid=(int)($p['joinaid']??$p['aid']??0);
         $query=$this->documents();
         if ($aid) $query->where('aid',$aid);
         else $query->where('channel',6)->where('typeid',(int)($p['typeid']??0));

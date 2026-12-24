@@ -40,6 +40,16 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     $matches = $queries['apiArclist'][1]['data'];
     checkApi($matches && !in_array(10,array_column($matches,'typeid')) && in_array(4,array_column($matches,'aid')),'keyword and excluded categories');
     checkApi(!empty($queries['apiArclist'][2]['data']),'any matching flag');
+    $product = $data['apiArcview'][1]['data'];
+    checkApi(count($product['image_list'])===2 && str_contains($product['image_list'][0]['image_url'],'/uploads/'),'product album');
+    checkApi(isset($product['yanse'],$product['jiawei']) && !isset($product['content_ey_m']),'visible detail fields');
+    $first = $queries['apiList'][1]['data'][0];
+    checkApi(is_array($first['content_img_list']) && count($first['users_price_arr'])===2 && !empty($first['seo_title']),'list metadata');
+    $fields = $get($path,['apiArclist'=>'typeid=3&row=4&addfields=yanse,jiawei,admin_id','apiArcview'=>'aid=42'])['data'];
+    foreach ($fields['apiArclist'][1]['data'] as $item) {
+        checkApi(array_key_exists('yanse',$item) && !isset($item['admin_id']),'batch fields');
+    }
+    checkApi(!empty($fields['apiArcview'][1]['data']['image_list']),'gallery');
     foreach (['apiCollect','apiLike','apiCouponList','apiCommentlist'] as $name) checkApi($get($path,[$name=>'aid=27'])['code']===0,$name);
 }
 echo "Public API OK\n";
