@@ -31,14 +31,23 @@ final class PublicApi
             $params=$request->all();
             $base=array_intersect_key($params,array_flip(['aid','typeid','channelid','provider','formid']));
             $this->check($base);
+            // Eyou passes explicit category and document selectors to later tags in request order.
+            // Keep the action arguments separate (archivesView must still use its own aid).
+            $selectors=$base;
             $calls=0;
             foreach ($params as $key=>$query) {
                 if (!preg_match('/^(api[A-Za-z]+)(?:_\d+)?$/D',(string)$key,$match)) continue;
                 if (!is_string($query) || strlen($query)>4096 || ++$calls>32) throw new \InvalidArgumentException('标签参数不合法');
                 parse_str(htmlspecialchars_decode($query),$options);
                 $this->check($options);
-                $options=array_map('trim',$options)+$base;
                 $name=$match[1];
+                $options=array_map('trim',$options);
+                foreach (['aid','typeid','channelid'] as $field) {
+                    if ($field==='channelid' && !in_array($name,['apiChannel','apiChannellist'],true)) continue;
+                    if (!empty($options[$field])) $selectors[$field]=(int)$options[$field];
+                    elseif (isset($selectors[$field])) $options[$field]=$selectors[$field];
+                }
+                $options+=$selectors;
                 $output[$name][(int)($options['ekey']??1)]=$tags->read($name,$options);
             }
             if ($action==='index') $output['shopConf']=$tags->read('apiGlobal',['name'=>'web_logo,web_name'])['data'];

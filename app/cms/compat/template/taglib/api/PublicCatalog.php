@@ -18,6 +18,7 @@ final class PublicCatalog extends Base
     private string $lang;
     private array $extensions = [];
     private array $fields = [];
+    private array $documentCategories = [];
 
     /** One lookup per model for the current public result set. */
     private function preload(array $rows): void
@@ -67,9 +68,17 @@ final class PublicCatalog extends Base
         return $row;
     }
 
+    private function categoryId(array $params): int
+    {
+        $id = (int)($params['typeid'] ?? 0);
+        $aid = (int)($params['aid'] ?? 0);
+        if ($id || !$aid) return $id;
+        return $this->documentCategories[$aid] ??= (int)$this->documents()->where('aid',$aid)->value('typeid');
+    }
+
     public function type(array $p): array
     {
-        $row=$this->categories[(int)($p['typeid']??0)]??null;
+        $row=$this->categories[$this->categoryId($p)]??null;
         if ($row && ($p['type']??'')==='top') $row=$this->categories[$row['topid']?:$row['id']]??null;
         if (!$row) return ['data'=>false];
         $row=$this->category($row);
@@ -86,7 +95,7 @@ final class PublicCatalog extends Base
 
     public function channel(array $p, bool $paginate=false): array
     {
-        $tid=(int)($p['typeid']??0);
+        $tid=$this->categoryId($p);
         $parent=match($p['type']??'top') {
             'son'=>$tid, 'self'=>(int)($this->categories[$tid]['parent_id']??-1),
             'first'=>(int)($this->categories[$tid]['topid']??0)?:$tid, default=>0

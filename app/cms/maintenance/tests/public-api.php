@@ -29,7 +29,7 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     $categoryPages=$get($path,[
         'apiChannellist'=>'type=top&channelid=2&limit=1',
         'apiChannellist_2'=>'type=son&typeid=3&limit=2&ekey=2',
-        'apiChannellist_3'=>'type=son&typeid=2&limit=2&page=2&orderway=asc&ekey=3',
+        'apiChannellist_3'=>'type=son&typeid=2&channelid=1&limit=2&page=2&orderway=asc&ekey=3',
     ])['data']['apiChannellist'];
     $top=$categoryPages[1]['data']['data'][0];
     checkApi((int)$top['id']===3 && ($top['article_number']??null)===12,'top category total');
@@ -63,6 +63,17 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
         checkApi(array_key_exists('yanse',$item) && !isset($item['admin_id']),'batch fields');
     }
     checkApi(!empty($fields['apiArcview'][1]['data']['image_list']),'gallery');
+    $combo=$get($path,[
+        'apiType'=>'typeid=2','apiChannel'=>'type=son','apiList'=>'pagesize=1',
+        'apiArcview'=>'aid=10','apiPrenext'=>'get=all',
+    ])['data'];
+    checkApi(array_map('intval',array_column($combo['apiChannel'][1]['data'],'id'))===[10,11,12]
+        && $combo['apiList'][1]['total']===13,'inherited category');
+    checkApi(!empty($combo['apiPrenext'][1]),'inherited document');
+    checkApi($get($path,['apiType'=>''])['data']['apiType'][1]['data']===false,'context isolation');
+    $byAid=$get($path,['aid'=>27,'apiType'=>'type=top','apiChannel'=>'type=self'])['data'];
+    checkApi((int)$byAid['apiType'][1]['data']['id']===3
+        && in_array(24,array_column($byAid['apiChannel'][1]['data'],'id')),'document category');
     foreach (['apiCollect','apiLike','apiCouponList','apiCommentlist'] as $name) checkApi($get($path,[$name=>'aid=27'])['code']===0,$name);
 }
 echo "Public API OK\n";
