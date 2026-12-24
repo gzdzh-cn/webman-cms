@@ -22,3 +22,14 @@ if (Arctype::rowsForDocuments([3,3,1]) !== [1=>$rows[1],3=>$rows[3]]) throw new 
 Query::invalidate();
 if (isset($ctx->memo['arctype.active'])) throw new RuntimeException('Stale categories');
 echo "Category tree OK\n";
+$ctx->module = 'home';
+$method = new ReflectionMethod(\app\cms\compat\template\taglib\eyou\TagChannel::class, 'publicRows');
+$reads = 0;
+$load = static function () use (&$reads) { return [['id'=>++$reads]]; };
+$cn = $method->invoke(null,'cn',$load);
+$cn[0]['id'] = 99;
+if ($method->invoke(null,'cn',$load)[0]['id'] !== 1 || $method->invoke(null,'en',$load)[0]['id'] !== 2) throw new RuntimeException('Submenu isolation');
+Query::invalidate();
+if ($method->invoke(null,'cn',$load)[0]['id'] !== 3) throw new RuntimeException('Submenu write invalidation');
+$ctx->module = 'admin';
+if ($method->invoke(null,'cn',$load)[0]['id'] !== 4) throw new RuntimeException('Backend used public rows');

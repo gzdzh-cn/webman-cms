@@ -182,16 +182,21 @@ class TagChannel extends Base
         $fields = "c.*, c.id as typeid, count(s.id) as has_children, '' as children";
         $group_user_where = $this->diy_get_users_group_arctype_query_builder('d.');   //会员分组查询条件
         if(empty($group_user_where)){
-            $res = Db::name('arctype')
-                ->field($fields)
-                ->alias('c')
-                ->join('__ARCTYPE__ s','s.parent_id = c.id','LEFT')
-                ->where($map)
-                ->where('c.lang', $this->lang)
-                ->group('c.id')
-                ->order('c.parent_id asc, c.sort_order asc, c.id')
-                ->cache(true,EYOUCMS_CACHE_TIME,"arctype")
-                ->select();
+            // All public submenus use the same ordered rows. Cache only raw
+            // rows: links and current-category styles depend on the caller.
+            $load = function () use ($fields, $map) {
+                return Db::name('arctype')
+                    ->field($fields)
+                    ->alias('c')
+                    ->join('__ARCTYPE__ s','s.parent_id = c.id','LEFT')
+                    ->where($map)
+                    ->where('c.lang', $this->lang)
+                    ->group('c.id')
+                    ->order('c.parent_id asc, c.sort_order asc, c.id')
+                    ->cache(true,EYOUCMS_CACHE_TIME,"arctype")
+                    ->select();
+            };
+            $res = self::publicRows((string)$this->lang, $load);
         }else{
             $res = Db::name('arctype')
                 ->field($fields)
@@ -521,5 +526,12 @@ class TagChannel extends Base
         }
 
         return intval($topTypeId);
+    }
+
+    private static function publicRows(string $language, callable $load): array
+    {
+        $context = \app\cms\compat\Runtime::context();
+        if ($context->module !== 'home') return $load();
+        return $context->memo['arctype.submenus'][$language] ??= $load();
     }
 }
