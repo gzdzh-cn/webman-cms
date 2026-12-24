@@ -127,11 +127,22 @@ class ThemeService
         return $required;
     }
 
-    protected function inspect(string $theme, string $lang, array $requirements): array
+    public function preflight(string $stage, string $lang): array
+    {
+        $this->scope(['lang'=>$lang]);
+        $meta = is_file($stage.'/theme.json') ? json_decode((string)file_get_contents($stage.'/theme.json'),true) : [];
+        $responsive = ($meta['responsive'] ?? false) === true;
+        return $this->inspect('', $lang, $this->requirements($lang), $stage, $responsive) + $this->dialect('', $stage);
+    }
+
+    protected function inspect(string $theme, string $lang, array $requirements, ?string $stage = null, bool $responsive = false): array
     {
         $missing = [];
         foreach (['pc', 'mobile'] as $device) {
-            try { $root = ThemeCatalog::root($theme, $device); }
+            try {
+                $root = $stage === null ? ThemeCatalog::root($theme, $device) : $stage.'/'.($responsive ? 'pc' : $device);
+                if (!is_dir($root)) throw new InvalidArgumentException('模板目录不存在');
+            }
             catch (InvalidArgumentException $error) { $missing[] = $device . '：模板目录不存在'; continue; }
             foreach ($requirements as $template => $owners) {
                 try {
@@ -145,7 +156,7 @@ class ThemeService
                         // Public rendering permits an empty mobile page only
                         // when the corresponding nonempty desktop page exists.
                         if ($device !== 'mobile') throw new InvalidArgumentException($name . ' 为空');
-                        $pc = ThemeCatalog::root($theme, 'pc');
+                        $pc = $stage === null ? ThemeCatalog::root($theme, 'pc') : $stage.'/pc';
                         $fallback = $this->file($pc, $name);
                         if ((!$fallback || trim((string)file_get_contents($fallback)) === '') && $name === $localized) $fallback = $this->file($pc, preg_replace('/\.html?$/i', '', $template) . '.htm');
                         if (!$fallback || trim((string)file_get_contents($fallback)) === '') throw new InvalidArgumentException($name . ' 为空且无有效 PC 回退');
@@ -159,9 +170,9 @@ class ThemeService
     }
 
     /** Inspect executable theme sources without modifying original theme files. */
-    private function dialect(string $theme): array
+    private function dialect(string $theme, ?string $stage = null): array
     {
-        $root = ThemeCatalog::root($theme); $seen = [];
+        $root = $stage ?? ThemeCatalog::root($theme); $seen = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
             if ($file->isLink() || !$file->isFile() || !preg_match('/\.html?$/i', $file->getFilename())) continue;

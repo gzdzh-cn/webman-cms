@@ -3,6 +3,7 @@ namespace app\cms\admin\controller;
 
 use app\cms\service\TemplateFileService;
 use app\cms\service\ThemeService;
+use app\cms\service\ThemeImport;
 use app\cms\CmsContext;
 use app\cms\ThemeCatalog;
 use plugin\admin\api\Auth;
@@ -13,7 +14,7 @@ use support\Response;
 
 class FilemanagerController extends \plugin\admin\app\controller\Base
 {
-    protected $noNeedAuth = ['themes', 'activate', 'preview'];
+    protected $noNeedAuth = ['themes', 'activate', 'preview', 'importtheme'];
     protected function roleIds(): array { return (array)(admin()['roles'] ?? []); }
     public function index(Request $request): Response
     {
@@ -31,8 +32,33 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         try {
             $data = (new ThemeService())->listing($request->get());
             $data['permissions'] = ['activate' => $this->canWrite('edit')];
+            $data['permissions']['import'] = !$data['readonly'] && $data['permissions']['activate'] && $this->canWrite('newfile');
+            $data['import_limit'] = ThemeImport::limit();
             return $this->result(0, 'ok', $data);
         } catch (\InvalidArgumentException|\RuntimeException $error) { return $this->result(1, $error->getMessage()); }
+    }
+
+    public function importtheme(Request $request): Response
+    {
+        if ($request->method() !== 'POST') return response('Method Not Allowed',405);
+        if (!$this->canReadThemes() || !$this->canWrite('newfile') || !$this->canWrite('edit')) {
+            return $this->result(2,'导入需要新建和编辑模板权限')->withStatus(403);
+        }
+        $origin = rtrim((string)$request->header('origin',''),'/');
+        if ($origin === '' || strcasecmp($origin,CmsContext::current()->origin()) !== 0) {
+            return $this->result(1,'请从当前后台页面提交操作')->withStatus(403);
+        }
+        $file = $request->file('archive');
+        if (!$file instanceof \Webman\Http\UploadFile || !$file->isValid()
+            || !preg_match('/\.zip$/iD',(string)$file->getUploadName())) return $this->result(1,'请选择 ZIP 压缩包');
+        try {
+            $result = (new ThemeImport())->process($file->getPathname(),$request->post(),$request->session());
+            return $this->result(0,'ok',$result);
+        } catch (\InvalidArgumentException $error) {
+            return $this->result(1,$error->getMessage());
+        } catch (\Throwable) {
+            return $this->result(1,'导入失败，请检查压缩包、目录权限及可用空间');
+        }
     }
 
     public function activate(Request $request): Response

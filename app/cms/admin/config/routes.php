@@ -217,6 +217,7 @@ $routes = array (
       6 => 'replace_img',
       7 => 'select',
       8 => 'themes',
+      9 => 'importtheme',
     ),
   ),
   'plugin\\admin\\app\\controller\\FormController' => 
