@@ -79,7 +79,7 @@ form.onsubmit=async event=>{
             window.CmsUI?.clean(form);window.CmsUI?.clean(dialog);dialog.close();await listing();message('已导入 '+data.theme+'，共 '+data.files+' 个文件。可预览后启用。');return;
         }
         status.textContent=data.dialect_label+' · '+data.files+' 个文件 · 缺失 '+data.missing.length+' 项 · '+
-            (data.allowed?'预检通过，请确认导入':!data.mode_compatible?'模板语法与当前网站模式不符':'存在不支持的内容，无法导入');
+            (data.allowed?'预检通过，请确认导入':'存在不支持的内容，无法导入');
         const issues=[...new Set([...data.blocking_issues,...data.missing,...data.issues])];
         $('import-issues').replaceChildren(...issues.map(issue=>el('li',issue)));
         if(data.allowed){token=data.token;$('import-submit').textContent='确认导入';}

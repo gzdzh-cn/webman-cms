@@ -11,10 +11,11 @@ final class ThemeInspection
 
     public static function inspect(string $root, string $label): array
     {
-        $issues = []; $blocking = [];
+        $issues = []; $blocking = []; $seen = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
-            if ($file->isLink() || !$file->isFile() || !preg_match('/\.html?$/i', $file->getFilename())) continue;
+            if ($file->isLink()) { $blocking[] = '主题不能包含符号链接'; continue; }
+            if (!$file->isFile() || !preg_match('/\.html?$/i', $file->getFilename())) continue;
             $relative = substr($file->getPathname(), strlen($root) + 1);
             $source = file_get_contents($file->getPathname());
             if ($source === false) {
@@ -39,6 +40,7 @@ final class ThemeInspection
             }
             try {
                 $dialect = \app\cms\template\TemplateDialect::detect($source);
+                if ($dialect !== 'unknown') $seen[$dialect] = true;
                 $mode = $dialect === 'webman' ? 'webman' : 'eyou';
                 \app\cms\template\TemplateSourcePolicy::validate($source, $mode, $label . '/' . $relative);
             } catch (\Throwable $error) {
@@ -47,7 +49,27 @@ final class ThemeInspection
                 if ((!self::legacyPage($relative) || str_contains($error->getMessage(), '不支持标签：') || str_contains($error->getMessage(), '不支持插件内容标签：')) && !in_array($issue, $blocking, true)) $blocking[] = $issue;
             }
         }
-        return ['issues' => $issues, 'blocking_issues' => $blocking];
+        $detected = count($seen) > 1 ? 'mixed' : (array_key_first($seen) ?? 'unknown');
+        $file = $root.'/theme.json';
+        $meta = [];
+        if (is_file($file)) {
+            $meta = !is_link($file) && filesize($file) < 65536 ? json_decode((string)file_get_contents($file),true) : null;
+            if (!is_array($meta)) { $blocking[] = 'theme.json 无效'; $meta = []; }
+        }
+        $declared = $meta['template_mode'] ?? null;
+        if ($detected === 'mixed') $blocking[] = '同一主题不能混合 EyouCMS 与 Webman 语法';
+        if (array_key_exists('template_mode',$meta) && (!in_array($declared,['eyou','webman'],true)
+            || ($detected !== 'unknown' && $declared !== $detected))) $blocking[] = 'theme.json 模板模式无效或与实际语法冲突';
+        $type = $detected === 'unknown' && in_array($declared,['eyou','webman'],true) ? $declared : $detected;
+        return ['issues'=>array_values(array_unique(array_merge($issues,$blocking))), 'blocking_issues'=>$blocking,
+            'dialect'=>$type, 'dialect_label'=>['eyou'=>'EyouCMS','webman'=>'Webman','mixed'=>'混合','unknown'=>'沿用当前语法'][$type],
+            'version'=>is_string($meta['version'] ?? null) ? $meta['version'] : ''];
+    }
+
+    public static function mode(array $report, string $fallback): string
+    {
+        if ($report['blocking_issues']) throw new \InvalidArgumentException('无法使用该主题：'.implode('，',$report['blocking_issues']));
+        return \app\cms\template\TemplateMode::validate($report['dialect'] === 'unknown' ? $fallback : $report['dialect']);
     }
 
     private static function legacyPage(string $relative): bool

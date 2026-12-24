@@ -72,7 +72,7 @@ final class ThemeCatalog
             $description = is_string($meta['description'] ?? null) ? $meta['description'] : '';
             $inspection = \app\cms\secure\ThemeInspection::inspect($root, 'template/' . $key);
             $items[] = ['key' => $key, 'name' => $name, 'description' => $description, 'path' => '/template/' . $key, 'supported' => !$inspection['blocking_issues'], 'issues' => $inspection['issues'], 'blocking_issues' => $inspection['blocking_issues'],
-                'thumbnail' => self::thumbnail($root, $key, $meta), 'devices' => $devices];
+                'thumbnail' => self::thumbnail($root, $key, $meta), 'devices' => $devices] + $inspection;
         }
         usort($items, static fn(array $a, array $b): int => (($b['key'] === 'default') <=> ($a['key'] === 'default')) ?: strcmp($a['key'], $b['key']));
         return $items;

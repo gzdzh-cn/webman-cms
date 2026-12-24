@@ -24,7 +24,7 @@ class ThemeService
         $themes = [];
         foreach (ThemeCatalog::all() as $theme) {
             $check = $this->inspect($theme['key'], $scope['lang'], $requirements);
-            $theme += $this->dialect($theme['key']);
+            $theme['mode_compatible'] = in_array($theme['dialect'], ['unknown', \app\cms\template\TemplateMode::current()],true);
             $theme['current'] = $theme['key'] === $current;
             $theme['valid'] = !$check['missing'];
             $theme['missing'] = $check['missing'];
@@ -57,7 +57,8 @@ class ThemeService
             $issues = \app\cms\secure\ThemeInspection::inspect($root, 'template/' . $theme)['blocking_issues'];
             if ($issues) throw new InvalidArgumentException('模板包含不支持的内容：' . implode('；', $issues));
             $check = $this->inspect($theme, $scope['lang'], $this->requirements($scope['lang'], true));
-            $dialect = $this->dialect($theme);
+            $dialect = \app\cms\secure\ThemeInspection::inspect($root, 'template/'.$theme);
+            $dialect['mode_compatible'] = in_array($dialect['dialect'], ['unknown', \app\cms\template\TemplateMode::current()],true);
             if (!$dialect['mode_compatible']) {
                 $mode = \app\cms\template\TemplateMode::current() === 'webman' ? 'Webman' : 'EyouCMS 兼容';
                 $unsupported = $dialect['dialect'] === 'mixed' ? '混合标签模板' : $dialect['dialect_label'].' 模板';
@@ -132,7 +133,7 @@ class ThemeService
         $this->scope(['lang'=>$lang]);
         $meta = is_file($stage.'/theme.json') ? json_decode((string)file_get_contents($stage.'/theme.json'),true) : [];
         $responsive = ($meta['responsive'] ?? false) === true;
-        return $this->inspect('', $lang, $this->requirements($lang), $stage, $responsive) + $this->dialect('', $stage);
+        return $this->inspect('', $lang, $this->requirements($lang), $stage, $responsive);
     }
 
     protected function inspect(string $theme, string $lang, array $requirements, ?string $stage = null, bool $responsive = false): array
@@ -167,23 +168,6 @@ class ThemeService
             }
         }
         return ['missing' => $missing, 'required_templates' => count($requirements)];
-    }
-
-    /** Inspect executable theme sources without modifying original theme files. */
-    private function dialect(string $theme, ?string $stage = null): array
-    {
-        $root = $stage ?? ThemeCatalog::root($theme); $seen = [];
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
-        foreach ($iterator as $file) {
-            if ($file->isLink() || !$file->isFile() || !preg_match('/\.html?$/i', $file->getFilename())) continue;
-            $value = \app\cms\template\TemplateDialect::detect((string)file_get_contents($file->getPathname()));
-            if ($value === 'mixed') { $seen = ['eyou'=>true,'webman'=>true]; break; }
-            if ($value !== 'unknown') $seen[$value] = true;
-        }
-        $dialect = count($seen) > 1 ? 'mixed' : (array_key_first($seen) ?? 'unknown');
-        $mode = \app\cms\template\TemplateMode::current();
-        return ['dialect'=>$dialect, 'dialect_label'=>['eyou'=>'EyouCMS','webman'=>'Webman','mixed'=>'混合','unknown'=>'未识别'][$dialect],
-            'mode_compatible'=>$dialect === 'unknown' || $dialect === $mode];
     }
 
     private function file(string $root, string $relative): ?string

@@ -44,7 +44,7 @@ final class ThemeImport
             $count = $this->unpack($zip,$stage);
             $report = ThemeInspection::inspect($stage,'template/'.$name)
                 + (new ThemeService())->preflight($stage,$lang) + ['files'=>$count];
-            $report['allowed'] = !$report['blocking_issues'] && $report['mode_compatible'];
+            $report['allowed'] = !$report['blocking_issues'];
             if (!$confirm) {
                 if ($report['allowed']) {
                     $report['token'] = bin2hex(random_bytes(20));
@@ -121,7 +121,7 @@ final class ThemeImport
                 $file = substr($file,strlen($prefix));
                 $key = mb_strtolower($file);
                 if (isset($seen[$key]) || preg_match('/\.(?:php\d*|phtml|phar|cgi|shtml)(?:[.\/]|$)/i',$file)
-                    || ($file !== 'theme.json' && !preg_match('~^(?:(?:pc|mobile)/.+\.(?:htm|html|css|js|txt|woff2?|ttf|eot|otf|svg|png|jpe?g|gif|webp|ico|avif)|(?:preview|thumbnail|theme|litpic)\.(?:png|jpe?g|webp))$~iD',$file))) {
+                    || ($file !== 'theme.json' && !preg_match('~^(?:(?:pc|mobile)/.+\.(?:htm|html)|(?:pc|mobile|assets)/.+\.(?:css|js|txt|woff2?|ttf|eot|otf|svg|png|jpe?g|gif|webp|ico|avif)|(?:preview|thumbnail|theme|litpic)\.(?:png|jpe?g|webp))$~iD',$file))) {
                     throw new InvalidArgumentException('重复或不支持的主题文件：'.$file);
                 }
                 $seen[$key] = true;
