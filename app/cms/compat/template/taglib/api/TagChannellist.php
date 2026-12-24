@@ -15,6 +15,16 @@ namespace app\cms\compat\template\taglib\api;
 
 final class TagChannellist extends Base
 {
+    public function getSon($param = [], $typeid = 0, $channelid = 0)
+    {
+        return $this->getChannellist(['type'=>'son','typeid'=>$typeid,'channelid'=>$channelid]+$param)['data'] ?: [];
+    }
+
+    public function getTop($param = [], $channelid = 0)
+    {
+        return $this->getChannellist(['type'=>'top','channelid'=>$channelid]+$param)['data'] ?: [];
+    }
+
     public function getChannellist($param = [], $typeid = '', $channelid = '')
     {
         $options = (array)$param;

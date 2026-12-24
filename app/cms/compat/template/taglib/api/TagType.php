@@ -15,6 +15,16 @@ namespace app\cms\compat\template\taglib\api;
 
 final class TagType extends Base
 {
+    public function getSelf($typeid, $addfields = '')
+    {
+        return $this->getType($typeid,'self',$addfields)['data'] ?: [];
+    }
+
+    public function getTop($typeid)
+    {
+        return $this->getType($typeid,'top')['data'] ?: [];
+    }
+
     public function getType($typeid = '', $type = 'self', $addfields = '', $infolen = '',$suffix = true)
     {
         $options = [];

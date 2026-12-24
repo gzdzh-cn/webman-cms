@@ -93,28 +93,107 @@ final class PublicCatalog extends Base
         return ['data'=>$row];
     }
 
+    public function topId(int $id): int
+    {
+        return isset($this->categories[$id]) ? ((int)$this->categories[$id]['topid'] ?: $id) : 0;
+    }
+
+    /** Build the public menu once in sort order, without a query for every branch. */
+    public function menu(array $p, string $show = 'off'): array
+    {
+        $tid = $this->categoryId($p);
+        $type = $p['type'] ?? 'top';
+        $channel = (int)($p['channelid'] ?? 0);
+        $active = $type === 'top' ? $this->topId($tid) : $tid;
+        $skip = array_map('intval',explode(',',str_replace('，',',',$p['notypeid'] ?? '')));
+        $rows = $groups = [];
+        $fields = array_flip(['id','typeid','parent_id','typename','litpic','current_channel','grade',
+            'sort_order','seo_title','seo_keywords','seo_description']);
+        foreach ($this->categories as $id=>$row) {
+            if ($row['is_hidden'] || $row['is_part'] || !empty($row['weapp_code']) || in_array((int)$id,$skip,true)) continue;
+            $model = (int)$row['current_channel'];
+            if ($channel ? $model !== $channel : in_array($model,[4,5,51],true)) continue;
+            $item = array_intersect_key($this->category($row),$fields);
+            $item['currentstyle'] = (int)$id === $active ? ($p['currentstyle'] ?? '') : '';
+            $item['sub_level'] = 0;
+            $rows[$id] = $item;
+            $groups[$row['parent_id']][] = $id;
+        }
+        $branches = [];
+        $build = static function (int $parent, int $depth) use (&$build,&$branches,$groups,$rows,$show): array {
+            $items = [];
+            if ($depth >= 10) return [];
+            foreach ($groups[$parent] ?? [] as $id) {
+                $item = $rows[$id];
+                $children = $build((int)$id,$depth+1);
+                $item['has_children'] = count($children);
+                if ($children) {
+                    $item['sub_level'] = 1 + max(array_column($children,'sub_level'));
+                    if ($show === 'notSub') {
+                        array_unshift($children,['typename'=>'全部','sub_level'=>0,'children'=>[]]+$item);
+                    }
+                }
+                $item['children'] = $children;
+                $items[] = $branches[$id] = $item;
+            }
+            return $items;
+        };
+        $roots = $build(0,0);
+        return ['tree'=>array_column($roots,null,'id'),'all'=>array_values($rows),'branches'=>$branches];
+    }
+
+    public function menuTree(int $id, string $show): array
+    {
+        $menu = $this->menu([], $show);
+        if (!$id) return $menu['tree'];
+        $row = $menu['branches'][$id] ?? null;
+        if (!$row) return [];
+        if ($show === 'all') {
+            $latest = ['typename'=>'最新','children'=>[]]+$row;
+            array_unshift($row['children'],$latest);
+        }
+        return [$row];
+    }
+
     public function channel(array $p, bool $paginate=false): array
     {
-        $tid=$this->categoryId($p);
-        $parent=match($p['type']??'top') {
-            'son'=>$tid, 'self'=>(int)($this->categories[$tid]['parent_id']??-1),
-            'first'=>(int)($this->categories[$tid]['topid']??0)?:$tid, default=>0
-        };
-        $skip=array_map('intval',explode(',',(string)($p['notypeid']??'')));
-        $items=[];
-        foreach ($this->categories as $id=>$row) {
-            if ($row['is_hidden'] || in_array((int)$id,$skip,true)) continue;
-            if (!in_array($p['type']??'',['all','tree','channel'],true) && (int)$row['parent_id']!==$parent) continue;
-            if (!empty($p['channelid']) && (int)$row['current_channel']!==(int)$p['channelid']) continue;
-            $row['currentstyle']=(int)$id===$tid?($p['currentstyle']??''):'';
-            $items[]=$this->category($row);
+        $tid = $this->categoryId($p);
+        $type = $p['type'] ?? 'top';
+        [$offset,$limit] = self::window($p);
+        if ($paginate) {
+            if (($type==='son' && !$tid) || !in_array($type,['top','son'],true)) return ['data'=>false];
+            $items = [];
+            foreach ($this->categories as $row) {
+                if ($row['is_hidden'] || ($type==='top' ? $row['topid'] : (int)$row['parent_id']!==$tid)) continue;
+                if (!empty($p['channelid']) && (int)$row['current_channel']!==(int)$p['channelid']) continue;
+                $items[] = $this->category($row);
+            }
+            return $this->categoryPage($items,$p,$limit);
         }
-        if (($p['type']??'')==='tree') $items=array_values($this->tree($items,'id',$tid));
-        [$offset,$limit]=self::window($p);
-        if ($paginate) return $this->categoryPage($items,$p,$limit);
-        $items=array_slice($items,$offset,$limit);
-        if (($p['showalltext']??'off')!=='off') array_unshift($items,['typename'=>$p['showalltext'],'id'=>$tid,'typeid'=>$tid]);
-        return ['data'=>$items?:false];
+        if ($type === 'tree' || $type === 'tree10') {
+            if ($tid && !isset($this->categories[$tid])) return ['data'=>false];
+            $id = $type==='tree10' ? $this->topId($tid) : $tid;
+            if ($type==='tree' && ($this->categories[$tid]['grade']??0)>=2) $id=(int)$this->categories[$tid]['parent_id'];
+            $items = $this->menuTree($id,$type==='tree'?'all':'notSub');
+            return ['data'=>array_slice(array_values($items),$offset,$limit) ?: false];
+        }
+        $menu = $this->menu($p);
+        $branches = $menu['branches'];
+        if ($type==='sonself') $type=empty($branches[$tid]['children'])?'self':'son';
+        $parent = match ($type) {
+            'son'=>$tid ?: -1, 'self'=>(int)($branches[$tid]['parent_id']??-1),
+            'first'=>$this->topId($tid) ?: -1, default=>0
+        };
+        $items = match ($type) {
+            'channel','all'=>$menu['all'],
+            'top','son','self','first'=>$parent===0 ? array_values($menu['tree']) : ($branches[$parent]['children']??[]),
+            default=>[]
+        };
+        $items = array_slice($items,$offset,$limit);
+        if (($p['showalltext']??'off')==='on' && ($type==='channel' || isset($branches[$parent]))) {
+            array_unshift($items,['typename'=>'全部','id'=>$parent,'typeid'=>$parent,'children'=>[]]+($branches[$parent]??[]));
+        }
+        return ['data'=>$items ?: false];
     }
 
     private function categoryPage(array $items, array $params, int $size): array

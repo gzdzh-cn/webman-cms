@@ -26,6 +26,19 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     checkApi(count($data['apiList'][1]['data'])===3 && count($data['apiList'][2]['data'])===2,'list');
     checkApi(array_keys($data['apiGlobal'][1]['data'])===['web_name'],'public global');
     checkApi(count($data['apiChannel'][1]['data'])===2,'channel');
+    $menus=$get($path,[
+        'apiChannel'=>'type=top&typeid=24&currentstyle=active',
+        'apiChannel_2'=>'type=sonself&typeid=24&showalltext=on&ekey=2',
+        'apiChannel_3'=>'type=tree&typeid=3&ekey=3',
+        'apiChannel_4'=>'type=tree10&typeid=24&ekey=4',
+    ])['data']['apiChannel'];
+    $products=array_column($menus[1]['data'],null,'id')[3];
+    checkApi($products['currentstyle']==='active' && $products['has_children']===3
+        && (int)$products['children'][0]['children'][0]['id']===24,'nested category menu');
+    checkApi($menus[2]['data'][0]['typename']==='全部'
+        && array_map('intval',array_column($menus[2]['data'],'id'))===[20,24,25],'leaf siblings');
+    checkApi($menus[3]['data'][0]['children'][0]['typename']==='最新'
+        && $menus[4]['data'][0]['children'][0]['typename']==='全部','tree variants');
     $categoryPages=$get($path,[
         'apiChannellist'=>'type=top&channelid=2&limit=1',
         'apiChannellist_2'=>'type=son&typeid=3&limit=2&ekey=2',
