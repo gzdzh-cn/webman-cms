@@ -66,8 +66,41 @@ final class ThemeSwitch
         return hash('sha256',serialize($files));
     }
 
+    public function history(int $before = 0): array
+    {
+        $latest = (int)($this->store->read('active')['revision'] ?? 0);
+        $end = $before > 0 ? min($latest,$before-1) : $latest;
+        $items = [];
+        for ($i = $end; $i > max(0,$end-20); $i--) {
+            $record = $this->store->read('switch.'.$i);
+            if (!$record) continue;
+            $items[] = ['id'=>$i,'actor'=>$record['actor'],'time'=>$record['time'],'status'=>$record['status'],
+                'from'=>$record['before']['themes'],'to'=>$record['after']['themes'],
+                'from_mode'=>$record['before']['mode'],'mode'=>$record['after']['mode']];
+        }
+        return ['items'=>$items,'next'=>$end > 20 ? $end-19 : null];
+    }
+
+    public static function restoreTarget(array $record,array $before): array
+    {
+        if (($record['status'] ?? '') !== 'success') throw new InvalidArgumentException('只能恢复成功切换的记录');
+        $old = $record['before'];
+        if ($old['ids'] !== $before['ids']) throw new InvalidArgumentException('语言已增删或重建，请重新选择全站模板');
+        foreach ($old['stored'] as $lang=>$value) {
+            if (ThemeCatalog::configured($value) !== $old['themes'][$lang]) {
+                throw new InvalidArgumentException('默认模板目录已变化，请重新选择原主题');
+            }
+        }
+        return ['themes'=>$old['themes'],'stored'=>$old['stored'],'mode'=>$old['mode'],'restore'=>$record['revision']];
+    }
+
     private function target(array $input, array $before): array
     {
+        if (isset($input['restore'])) {
+            $id = $input['restore'];
+            if (!is_string($id) || !ctype_digit($id) || isset($input['theme'])) throw new InvalidArgumentException('恢复记录无效');
+            return self::restoreTarget($this->store->read('switch.'.(int)$id),$before);
+        }
         $key = $input['theme'] ?? '';
         if (!is_string($key) || $key === '') throw new InvalidArgumentException('请选择网站模板');
         $theme = ThemeCatalog::canonical($key);
@@ -125,8 +158,14 @@ final class ThemeSwitch
             'to'=>$plan['target']['themes'],'mode'=>$plan['target']['mode'],'missing'=>$plan['missing']];
     }
 
-    public function activate(Request $request): array
+    public function rollback(Request $request): array
     {
+        return $this->activate($request,true);
+    }
+
+    public function activate(Request $request, bool $restore = false): array
+    {
+        if ($restore !== ($request->post('restore') !== null)) throw new InvalidArgumentException('切换操作与预检不符');
         $token = $request->post('token');
         if (!is_string($token) || !preg_match('/^[a-f0-9]{48}$/D',$token)) throw new InvalidArgumentException('请先预检');
         $proofs = $request->session()->get('theme.switch',[]);

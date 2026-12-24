@@ -76,7 +76,7 @@ class AccessControl implements MiddlewareInterface
             $result = json_decode($response->rawBody(), true);
             if (is_array($result) && ($result['code'] ?? null) === 0 && !in_array(strtolower((string)$action), ['select', 'login', 'logout'], true)) {
                 $filePublished = $controller === \plugin\admin\app\controller\FilemanagerController::class
-                    && in_array($action, ['edit', 'newfile', 'replace_img', 'activate'], true)
+                    && in_array($action, ['edit', 'newfile', 'replace_img', 'activate', 'rollback'], true)
                     && !empty(\app\cms\CmsContext::current()->memo['cms.template_file_cache_published']);
                 if (!$filePublished) {
                     try { $this->invalidateCache(); }

@@ -16,7 +16,7 @@ use support\Response;
 
 class FilemanagerController extends \plugin\admin\app\controller\Base
 {
-    protected $noNeedAuth = ['themes', 'activate', 'preview', 'importtheme', 'preflight'];
+    protected $noNeedAuth = ['themes', 'activate', 'preview', 'importtheme', 'preflight', 'history', 'rollback'];
     protected function roleIds(): array { return (array)(admin()['roles'] ?? []); }
     public function index(Request $request): Response
     {
@@ -65,6 +65,15 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         }
     }
 
+    public function history(Request $request): Response
+    {
+        if ($request->method() !== 'GET') return response('Method Not Allowed',405);
+        $service = new ThemeSwitch();
+        if (!$this->canReadThemes() || !$service->canManage()) return $this->result(2,'无全站查看权限')->withStatus(403);
+        return $this->result(0,'ok',$service->history((int)$request->get('before',0)));
+    }
+
+    public function rollback(Request $request): Response { return $this->switchAction($request,'rollback'); }
     public function preflight(Request $request): Response { return $this->switchAction($request,'preflight'); }
     public function activate(Request $request): Response { return $this->switchAction($request,'activate'); }
 

@@ -15,6 +15,12 @@
 #switch-risk input{vertical-align:middle;margin-right:6px}
 #switch-dialog :disabled{opacity:.55;cursor:not-allowed}
 #theme-summary{overflow-wrap:anywhere;line-height:1.8}
+#history-dialog{width:min(720px,94vw)!important;max-height:85dvh}
+#history-items{max-height:58dvh;overflow:auto}
+#history-items article{padding:14px 0;border-bottom:1px solid #e5eaf1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#history-items article>div{flex:1;min-width:180px;overflow-wrap:anywhere;line-height:1.8}
+#history-items small{display:block;color:#576882}
+#history-more[hidden],#history-open[hidden]{display:none}
 </style>
 </head>
 <body class="cms-page-adapted cms-template-page" data-cms-module-tabs="multiple">
@@ -23,7 +29,7 @@
 <a href="/web-admin/filemanager/index?section=files" id="files-link">模板文件</a>
 </nav></div>
 <main class="cms-page-panel" aria-label="网站模板">
-<header class="cms-filterbar" data-cms-filter><label>语法 <select id="dialect"><option value="">全部模板</option><option value="eyou">EyouCMS</option><option value="webman">Webman</option></select></label><label hidden>语言 <select id="language" aria-label="当前语言"></select></label><button id="reload" type="button" class="cms-template-refresh" aria-label="刷新列表" title="刷新列表"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="import-open" class="cms-primary-action" type="button" hidden>导入主题 ZIP</button></header>
+<header class="cms-filterbar" data-cms-filter><label>语法 <select id="dialect"><option value="">全部模板</option><option value="eyou">EyouCMS</option><option value="webman">Webman</option></select></label><label hidden>语言 <select id="language" aria-label="当前语言"></select></label><button id="reload" type="button" class="cms-template-refresh" aria-label="刷新列表" title="刷新列表"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="history-open" hidden>切换记录</button><button id="import-open" class="cms-primary-action" type="button" hidden>导入主题 ZIP</button></header>
 <p class="cms-template-note" id="theme-summary"></p>
 <div id="message" role="status" aria-live="polite"></div><div class="cms-theme-grid" id="themes"></div>
 <p class="cms-template-footnote">新增模板后点击刷新即可显示。模板文件不完整也可启用，访问缺失页面时将显示错误。</p>
@@ -44,6 +50,12 @@
 <header><h2 id="theme-check-title">适配详情</h2><button id="theme-check-close" type="button" autofocus aria-label="关闭适配详情">关闭</button></header>
 <p id="theme-check-note">缺失文件不影响启用；访问缺失的页面时将显示错误。</p>
 <ul id="theme-check-list" class="cms-theme-missing"></ul>
+</dialog>
+<dialog id="history-dialog" class="cms-theme-check-dialog" aria-labelledby="history-title" data-cms-dialog-kind="picker">
+<header><h2 id="history-title">全站模板切换记录</h2><button type="button" id="history-close">关闭</button></header>
+<p>恢复会重新检查并启用本次切换前各语言的主题，保留现有网站内容和模板文件。</p>
+<div id="history-items"></div>
+<button id="history-more" type="button" hidden>查看更多</button>
 </dialog>
 <dialog id="switch-dialog" class="cms-theme-check-dialog" aria-labelledby="switch-title" data-cms-dialog-kind="picker">
 <header><h2 id="switch-title">确认切换网站模板</h2><button type="button" id="switch-cancel">取消</button></header>
@@ -184,7 +196,7 @@ async function listing(){
         importLimit=data.import_limit;$("import-open").hidden=!data.permissions.import;
         document.querySelector('.cms-template-footnote').textContent=data.readonly?'主题已内置于二进制，可预览和切换；新增或修改主题需重新构建。':'新增模板后点击刷新即可显示。模板文件不完整也可启用，访问缺失页面时将显示错误。';
         $('language').replaceChildren(...data.languages.map(item=>{const option=el('option',item.title+' ('+item.mark+')'+(Number(item.status)===1?'':' · 已停用'));option.value=item.mark;option.selected=item.mark===lang;return option;}));
-        catalog=data;csrf=data.csrf;
+        catalog=data;csrf=data.csrf;$('history-open').hidden=!data.permissions.activate;
         $('theme-summary').textContent='当前模板　'+(data.themes.find(t=>t.current)?.name||data.current)+'　·　'+modeName(data.template_mode)+'　｜　切换范围为全站所有语言';
         renderCards();
         message(data.themes.length?(data.permissions.activate?'':'当前账号可查看和预览，启用需要模板编辑权限。'):'未找到网站模板，请检查模板目录');
@@ -202,11 +214,39 @@ const switchDialog=$('switch-dialog');
 switchDialog.oncancel=event=>{if(busy)event.preventDefault()};
 $('switch-cancel').onclick=()=>{if(!busy)switchDialog.close()};
 $('switch-accept').onchange=()=>{$('switch-submit').disabled=busy||!$('switch-accept').checked};
-async function activate(theme){
+let nextHistory=null;
+async function historyPage(before){
+    const list=$('history-items');
+    if(!before)list.replaceChildren();
+    $('history-more').disabled=true;
+    try{
+        const data=await api('history',before?{before}:{});
+        const states={pending:'验证中',success:'成功',failed:'验证失败',recovered:'已自动恢复'};
+        for(const row of data.items){
+            const item=el('article'),body=el('div');
+            body.append(el('strong',modeName(row.from_mode)+' → '+modeName(row.mode)+'　·　'+states[row.status]));
+            for(const [mark,theme] of Object.entries(row.to))body.append(el('div',mark+'　'+row.from[mark]+' → '+theme));
+            body.append(el('small',new Date(row.time*1000).toLocaleString('zh-CN')+'　管理员 #'+row.actor+'　记录 #'+row.id));item.append(body);
+            if(row.status==='success'&&catalog.permissions.activate){
+                const restore=el('button','恢复原模板');restore.type='button';
+                restore.onclick=()=>{$('history-dialog').close();activate(null,row.id)};item.append(restore);
+            }
+            list.append(item);
+        }
+        if(!list.childElementCount)list.append(el('p','暂无切换记录'));
+        nextHistory=data.next;$('history-more').hidden=!nextHistory;
+    }catch(error){list.append(el('p',error.message))}finally{$('history-more').disabled=false}
+}
+$('history-open').onclick=()=>{if(!busy){$('history-dialog').showModal();historyPage()}};
+$('history-close').onclick=()=>$('history-dialog').close();
+$('history-more').onclick=()=>historyPage(nextHistory);
+async function activate(theme,restore=null){
     if(busy)return;
     busy=true;controls(true);message('正在检查全部语言并试渲染首页…');
     try{
-        const input={theme:theme.key};
+        const input=restore?{restore}:{theme:theme.key};
+        $('switch-title').textContent=restore?'确认恢复网站模板':'确认切换网站模板';
+        $('switch-submit').textContent=restore?'确认恢复':'确认切换';
         const check=await api('preflight',input,true);
         choice={...input,token:check.token};
         $('switch-mode').textContent=modeName(check.from_mode)+' → '+modeName(check.mode)+'　·　全站所有语言';
@@ -223,7 +263,7 @@ $('switch-submit').onclick=async()=>{
     busy=true;controls(true);$('switch-submit').disabled=true;$('switch-cancel').disabled=true;
     $('switch-status').textContent='正在切换并验证各语言的首页…';
     try{
-        const result=await api('activate',{...choice,confirm_missing:$('switch-accept').checked?'1':'0'},true);
+        const result=await api(choice.restore?'rollback':'activate',{...choice,confirm_missing:$('switch-accept').checked?'1':'0'},true);
         switchDialog.close();busy=false;await listing();message('已完成全站切换，当前语法为 '+modeName(result.mode));
     }catch(error){$('switch-status').textContent=error.message+'。请取消后重新检查。'}
     finally{busy=false;controls(false);$('switch-cancel').disabled=false}

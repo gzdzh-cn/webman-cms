@@ -22,3 +22,13 @@ try {
     unlink($root.'/index.htm');unlink($root.'/body.htm');rmdir($root);
 }
 echo "Switch preflight checks OK\n";
+
+$original = ['ids'=>['cn'=>1,'en'=>2],'mode'=>'eyou','themes'=>['cn'=>'theme1','en'=>'theme2']];
+$original['stored']=$original['themes'];
+$entry=['status'=>'success','revision'=>2,'before'=>$original];
+if (ThemeSwitch::restoreTarget($entry,$original)['themes'] !== $original['themes']) throw new RuntimeException('Lost language-specific themes');
+try {
+    ThemeSwitch::restoreTarget($entry,['ids'=>['cn'=>1,'en'=>3]]);
+    throw new RuntimeException('Recreated language accepted');
+} catch (InvalidArgumentException) {}
+echo "Language restore OK\n";

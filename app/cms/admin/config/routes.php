@@ -219,6 +219,8 @@ $routes = array (
       8 => 'themes',
       9 => 'importtheme',
       10 => 'preflight',
+      11 => 'history',
+      12 => 'rollback',
     ),
   ),
   'plugin\\admin\\app\\controller\\FormController' => 
