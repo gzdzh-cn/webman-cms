@@ -67,13 +67,13 @@ final class AssetCompatibility
         if (!in_array($asset, ['mzp-packed.js', 'navbarscroll.js'], true)) return $source;
         $relative = Paths::relative($source);
         if ($relative === null) return $source;
+        $key = self::manifestKey($relative);
+        if ($key === null) return $source;
         // Never use a supplied filename or theme name as a supplemental path.
         if ($asset === 'mzp-packed.js') {
-            if (!preg_match('#^template/(?:(?:default|official)/)?(?:pc|mobile)/skin/Lib/MagicZoom/mzp-packed\.js$#D', $relative)) return $source;
             $family = 'magiczoom-2008';
             $namePattern = '/^mzp-packed-[a-f0-9]{12}\.js$/D';
         } else {
-            if (!preg_match('#^template/(?:(?:default|official)/)?mobile/skin/menu/navbarscroll\.js$#D', $relative)) return $source;
             $family = 'navbar-scroll';
             $namePattern = '/^navbarscroll-[a-f0-9]{12}\.js$/D';
         }
@@ -81,7 +81,7 @@ final class AssetCompatibility
         $manifestPath = $directory . '/manifest.json';
         if (!is_file($manifestPath)) return $source;
         $manifest = json_decode((string)file_get_contents($manifestPath), true);
-        $entry = is_array($manifest) ? ($manifest['sources'][$relative] ?? null) : null;
+        $entry = is_array($manifest) ? ($manifest['sources'][$key] ?? null) : null;
         if (!is_array($entry) || hash_file('sha256', $source) !== ($entry['source_sha256'] ?? null)) return $source;
         $name = (string)($entry['compat_file'] ?? '');
         if (!preg_match($namePattern, $name)) return $source;
@@ -89,5 +89,12 @@ final class AssetCompatibility
         $directory = \app\cms\support\EmbeddedResources::realpath(Paths::commonAssets('compat/' . $family));
         if (!$target || !$directory || !is_file($target) || !str_starts_with($target, $directory . DIRECTORY_SEPARATOR)) return $source;
         return hash_file('sha256', $target) === ($entry['compat_sha256'] ?? null) ? $target : $source;
+    }
+
+    /** Imported themes retain the upstream device path but choose a new folder. */
+    private static function manifestKey(string $relative): ?string
+    {
+        if (!preg_match('#^template/(?:[a-zA-Z0-9_-]+/)?((?:pc|mobile)/skin/Lib/MagicZoom/mzp-packed\.js|mobile/skin/menu/navbarscroll\.js)$#D', $relative, $match)) return null;
+        return 'template/default/' . $match[1];
     }
 }
