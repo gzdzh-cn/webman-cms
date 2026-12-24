@@ -213,6 +213,7 @@ class TagChannel extends Base
         }
 
         /*--end*/
+        $res = self::subtreeRows($res, (string)$typeid);
         if ($res) {
             $allArctypePids = model('Arctype')->getAllPidByids([$typeid, $this->tid]);
             $ctl_name_list = model('Channeltype')->getAll('id,ctl_name', array(), 'id');
@@ -528,6 +529,22 @@ class TagChannel extends Base
         return intval($topTypeId);
     }
 
+    /** Avoid formatting URLs and images for unrelated menu branches. The
+     * caller still assembles the tree in the original SQL and root order. */
+    private static function subtreeRows(array $rows, string $roots): array
+    {
+        $children = [];
+        foreach ($rows as $row) $children[$row['parent_id']][] = $row['id'];
+        $pending = explode(',', $roots);
+        $seen = [];
+        while ($pending) {
+            $parent = array_pop($pending);
+            if (isset($seen[$parent])) continue;
+            $seen[$parent] = true;
+            foreach ($children[$parent] ?? [] as $child) $pending[] = $child;
+        }
+        return array_filter($rows, static fn(array $row): bool => isset($seen[$row['parent_id']]));
+    }
     private static function publicRows(string $language, callable $load): array
     {
         $context = \app\cms\compat\Runtime::context();

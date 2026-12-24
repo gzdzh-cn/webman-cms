@@ -33,3 +33,13 @@ Query::invalidate();
 if ($method->invoke(null,'cn',$load)[0]['id'] !== 3) throw new RuntimeException('Submenu write invalidation');
 $ctx->module = 'admin';
 if ($method->invoke(null,'cn',$load)[0]['id'] !== 4) throw new RuntimeException('Backend used public rows');
+$descendants = new ReflectionMethod(\app\cms\compat\template\taglib\eyou\TagChannel::class, 'subtreeRows');
+$branches = [
+    ['id'=>4,'parent_id'=>3], ['id'=>6,'parent_id'=>5],
+    ['id'=>3,'parent_id'=>1], ['id'=>2,'parent_id'=>1],
+    ['id'=>7,'parent_id'=>7], ['id'=>8,'parent_id'=>2],
+];
+foreach (['1'=>[4,3,2,8],'5,1,3'=>[4,6,3,2,8],'7'=>[7],'6'=>[]] as $parents=>$expected) {
+    $actual = $descendants->invoke(null,$branches,(string)$parents);
+    if (array_column($actual,'id') !== $expected) throw new RuntimeException('Subtree order or membership');
+}
