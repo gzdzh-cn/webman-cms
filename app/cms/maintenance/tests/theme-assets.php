@@ -51,3 +51,7 @@ foreach (['/template/webman-default/thumbnail.png', $demo.'news-02.svg?x=1', $de
     } catch (InvalidArgumentException) {}
 }
 echo "Cross-theme demo thumbnails OK\n";
+$sample = '<img src="http://www.eyoucms.com/uploads/allimg/180426/1510032P3-1.jpg">';
+foreach (['https://example.org/photo.jpg','/uploads/../a.jpg','/uploads/missing.jpg'] as $url) {
+    if (\app\cms\AssetCompatibility::articleIllustrations($sample, $url) !== $sample) throw new RuntimeException('Unexpected substitution');
+}

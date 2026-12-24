@@ -222,6 +222,9 @@ use support\think\Db;
         $field = view_logic($context->aid, $archive['channel'], $field, true);
         $field = (new FieldLogic())->getChannelFieldList($field, $archive['channel']);
         if ($context->device === 'mobile' && !empty($field['content_ey_m'])) $field['content'] = $field['content_ey_m'];
+        if ((int)$archive['channel'] === 1 && is_string($field['content'] ?? null)) {
+            $field['content'] = \app\cms\AssetCompatibility::articleIllustrations($field['content'], (string)$field['litpic']);
+        }
         if (isset($field['content']) && !empty($field['editor_ai_create'])) {
             $field['content'] .= '<div class="ai-statement">此内容由AI生成</div>';
         }

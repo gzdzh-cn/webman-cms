@@ -4,6 +4,20 @@ namespace app\cms;
 /** Supplemental fixes for positively identified copied third-party assets. */
 final class AssetCompatibility
 {
+    /** The original two sample illustrations now redirect in a loop.
+     * Keep the database intact and use the article's own local cover.
+     */
+    public static function articleIllustrations(string $content, string $cover): string
+    {
+        if (!str_contains($content, 'www.eyoucms.com/uploads/allimg/180426/')
+            || !preg_match('~^/(?:[a-zA-Z0-9_-]+/)*uploads/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.(?:jpe?g|png|gif|webp)$~iD', $cover)
+            || !AssetResolver::resolve($cover)) return $content;
+        return preg_replace_callback(
+            '~(<img\b[^>]*?\ssrc\s*=\s*["\x27])http://www\.eyoucms\.com/uploads/allimg/180426/(?:1510032P3-1|150RQ155-0)\.jpg(?=["\x27])~i',
+            static fn(array $m) => $m[1].$cover,
+            $content
+        ) ?? $content;
+    }
     /** The factory sample pages depend on a remote stylesheet absent from the ZIP. */
     public static function sampleLayout(string $html, string $file): string
     {
