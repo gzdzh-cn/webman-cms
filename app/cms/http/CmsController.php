@@ -278,7 +278,15 @@ use support\think\Db;
     public function asset(Request $request): Response
     {
         $file = AssetResolver::resolve($request->path());
-        return $file ? \app\cms\FileResponse::make($request, $file) : $this->missing();
+        if ($file) return \app\cms\FileResponse::make($request, $file);
+        $path = $request->path();
+        if (\app\cms\DemoIllustration::referenced($path)) {
+            return response(\app\cms\DemoIllustration::draw($path), 200, [
+                'Content-Type'=>'image/svg+xml', 'X-Content-Type-Options'=>'nosniff',
+                'Content-Security-Policy'=>"default-src 'none'", 'Cache-Control'=>'no-store',
+            ]);
+        }
+        return $this->missing();
     }
 
     public function resolve(Request $request): Response

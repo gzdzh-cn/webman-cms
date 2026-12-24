@@ -41,7 +41,7 @@ final class TemplateRuntime
         // Emit that exact URL unchanged; shared assets and arbitrary queries remain forbidden.
         if ($image === \app\cms\AssetManifest::url('/public/static/common/images/not_adv.jpg')) return $image;
         $relative = rawurldecode($image);
-        if (preg_match('~(?:^|/)\.{1,2}(?:/|$)|[:%?\#\x00\\\\]~', $relative)) throw new \InvalidArgumentException('模板缩略图路径无效');
+        if (str_starts_with($relative, '//') || preg_match('~(?:^|/)\.{1,2}(?:/|$)|[:%?\#\x00\\\\]~', $relative)) throw new \InvalidArgumentException('模板缩略图路径无效');
         $relative = ltrim($relative, '/');
         $base = trim((string)(CmsContext::current()->global['web_cmspath'] ?? ''), '/');
         if ($base !== '' && str_starts_with($relative, $base.'/')) $relative = substr($relative, strlen($base) + 1);
@@ -50,12 +50,10 @@ final class TemplateRuntime
             $allowed = \app\cms\support\EmbeddedResources::realpath(\app\cms\Paths::publicRoot('uploads'));
         } elseif (str_starts_with($relative, 'template/')) {
             $physical = ThemeCatalog::physical($relative);
-            // DemoSeeder stores these public illustrations in content records.
-            // Keep their URLs across theme changes without decoding SVG or
-            // granting the thumbnail generator access to another theme.
-            if (preg_match('~^template/webman-default/assets/demo/(?:about|contact|(?:news|product)-0[1-6])\.svg$~D', $relative)
-                && ($image === '/'.$relative || ($base !== '' && $image === '/'.$base.'/'.$relative))
-                && \app\cms\AssetResolver::isPublicFile($physical, \app\cms\Paths::templates(), false)) {
+            // Pass through only canonical demo URLs. The asset route checks
+            // whether demo content still exists before drawing a response.
+            if (\app\cms\DemoIllustration::matches('/'.$relative)
+                && ($image === '/'.$relative || ($base !== '' && $image === '/'.$base.'/'.$relative))) {
                 return $image;
             }
             $allowed = ThemeCatalog::root(explode('/', CmsContext::current()->theme)[0]);

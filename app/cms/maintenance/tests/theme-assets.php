@@ -33,7 +33,9 @@ foreach (['eyoucms-default/pc', 'eyoucms-default/mobile', 'webman-default/pc'] a
     $context->theme = $theme;
     foreach ($images as $name) {
         $url = $demo.$name;
-        if (!\app\cms\AssetResolver::resolve($url) || \app\cms\template\TemplateRuntime::thumb($url, 145, 95, 2) !== $url) {
+        if (!\app\cms\DemoIllustration::matches($url)
+            || !str_starts_with(\app\cms\DemoIllustration::draw($url), '<svg ')
+            || \app\cms\template\TemplateRuntime::thumb($url, 145, 95, 2) !== $url) {
             throw new RuntimeException("Demo image failed in $theme: $name");
         }
     }
@@ -45,7 +47,7 @@ if (\app\cms\template\TemplateRuntime::thumb($url, 145, 95, 2) !== $url) throw n
 foreach (['/template/webman-default/thumbnail.png', $demo.'news-02.svg?x=1', $demo.'../demo/news-02.svg', '/'.$demo.'news-02.svg'] as $bad) {
     try {
         \app\cms\template\TemplateRuntime::thumb($bad, 145, 95, 2);
-        throw new RuntimeException('Unexpected cross-theme thumbnail access');
+        throw new RuntimeException("Unexpected cross-theme thumbnail access $bad");
     } catch (InvalidArgumentException) {}
 }
 echo "Cross-theme demo thumbnails OK\n";

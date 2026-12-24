@@ -939,7 +939,7 @@ if (!function_exists('get_default_pic'))
             
             $pic_url = preg_replace('#^(/[/\w\-]+)?(/public/upload/|/public/static/|/uploads/|/weapp/)#i', '$2', $pic_url); // 支持子目录
             $realpath = \app\cms\compat\ResourceFilesystem::realpath(ROOT_PATH.trim($pic_url, '/'));
-            if ( \app\cms\compat\ResourceFilesystem::is_file($realpath) && \app\cms\compat\ResourceFilesystem::file_exists($realpath) ) {
+            if (\app\cms\DemoIllustration::matches((string)$pic_url) || \app\cms\compat\ResourceFilesystem::is_file($realpath) && \app\cms\compat\ResourceFilesystem::file_exists($realpath) ) {
                 $pic_url = $domain . \app\cms\AssetManifest::url(\app\cms\compat\Runtime::constant('ROOT_DIR') . $pic_url);
             } else {
                 $pic_url = $domain . \app\cms\AssetManifest::url(\app\cms\compat\Runtime::constant('ROOT_DIR') . '/public/static/common/images/not_adv.jpg');
