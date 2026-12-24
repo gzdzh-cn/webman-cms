@@ -45,7 +45,7 @@ class BasicSettingsService
                 $field('absolute_path_open','绝对链接','radio','0','web',true,['options'=>$flag]),
                 $field('web_stypeid_open','副栏目','radio','0','web',true,['options'=>$flag]),
                 $field('web_recycle_switch','回收站','radio','0','web',true,['options'=>[['value'=>'0','label'=>'开启'],['value'=>'1','label'=>'关闭']],'help'=>'开启时，文档、栏目、自定义变量和表单字段先进入回收站；关闭后，新删除的记录将彻底删除，无法恢复。已有回收站记录保留，不会自动清空。']),
-                $field('cms_template_mode','模板标签模式','readonly','','web',true,['readOnly'=>true,'help'=>'安装时确定；如需更改，请通过重新安装选择。']),
+                $field('cms_template_mode','模板标签模式','readonly','','web',true,['readOnly'=>true,'help'=>'随全站主题自动切换。请前往模板管理中的网站模板进行预览和启用。']),
                 $field('web_tpl_theme','当前模板','readonly','','web',true,['readOnly'=>true,'help'=>'通过模板管理校验并切换。']),
             ]],
             ['id'=>'attachment','title'=>'附件扩展','fields'=>[

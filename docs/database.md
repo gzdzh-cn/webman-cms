@@ -33,7 +33,7 @@
 
 ## 持久状态与备份范围
 
-`wa_backend_options` 按 `name` 和 `value` 保存后台配置。其中 `cms_template_mode` 记录模板模式（`webman` 或 `eyou`），`cms_site_signature` 是本次安装的站点标识，用于核对生成任务和产物的归属。迁移同一站点时，这些配置应随数据库一起保留。
+`wa_backend_options` 按 `name` 和 `value` 保存后台配置。其中 `cms_template_mode` 记录安装时的模板模式（`webman` 或 `eyou`），`cms_site_signature` 是本次安装的站点标识，用于核对生成任务和产物的归属。迁移同一站点时，这些配置应随数据库一起保留。`cms_state_records` 中 `site-theme` 范围的 `active` 保存运行时主题、各语言选择、语法和切换版本，`switch.*` 保存历史快照。备份和恢复需同时保留这些表和实际模板目录。
 
 | 表 | 数据与键 |
 | --- | --- |

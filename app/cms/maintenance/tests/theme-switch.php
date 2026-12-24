@@ -32,3 +32,15 @@ try {
     throw new RuntimeException('Recreated language accepted');
 } catch (InvalidArgumentException) {}
 echo "Language restore OK\n";
+
+$files=new \app\cms\service\TemplateFileService();
+$validate=new ReflectionMethod($files,'source');
+foreach (['webman'=>'eyou','eyou'=>'webman'] as $mode=>$other) {
+    $source='{'.$mode.':global name="web_name" /}';
+    if ($validate->invoke($files,$source,'htm',$mode)!==$source) throw new RuntimeException('Source changed');
+    try {
+        $validate->invoke($files,$source,'htm',$other);
+        throw new LogicException('Wrong dialect accepted');
+    } catch (InvalidArgumentException|\app\cms\template\TemplateModeException) {}
+}
+echo "Template editor dialect OK\n";

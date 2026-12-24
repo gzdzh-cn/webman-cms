@@ -135,7 +135,9 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
         if ($request->method() !== 'GET') return response('Method Not Allowed', 405);
         try {
             $data = (new TemplateFileService())->listing($request->get());
-            $data['permissions'] = ['edit'=>empty($data['readonly'])&&$this->canWrite('edit'), 'newfile'=>empty($data['readonly'])&&$this->canWrite('newfile'), 'replace_img'=>false];
+            $data['csrf'] = LanguageAdminSecurity::token($request);
+            $write = !$data['readonly'] && (new ThemeSwitch())->canManage();
+            $data['permissions'] = ['edit'=>$write&&$this->canWrite('edit'), 'newfile'=>$write&&$this->canWrite('newfile'), 'replace_img'=>false];
             return $this->result(0, 'ok', $data);
         } catch (\InvalidArgumentException|\RuntimeException $error) { return $this->result(1, $error->getMessage()); }
     }
@@ -150,10 +152,10 @@ class FilemanagerController extends \plugin\admin\app\controller\Base
     private function write(Request $request, string $action, callable $operation): Response
     {
         if ($request->method() !== 'POST') return response('Method Not Allowed', 405);
-        if (!$this->canWrite($action)) return $this->result(2, '无独立的模板文件写入权限')->withStatus(403);
+        if (!$this->canWrite($action) || !(new ThemeSwitch())->canManage()) return $this->result(2, '无独立的模板文件写入权限')->withStatus(403);
         $origin = rtrim((string)$request->header('origin', ''), '/');
         if ($origin === '' || strcasecmp($origin, \app\cms\CmsContext::current()->origin()) !== 0) return $this->result(1, '请从当前后台页面提交操作')->withStatus(403);
-        try { return $this->result(0, '操作成功', $operation(new TemplateFileService())); }
+        try { LanguageAdminSecurity::assertWrite($request); return $this->result(0, '操作成功', $operation(new TemplateFileService())); }
         catch (\InvalidArgumentException|\RuntimeException $error) { return $this->result(1, $error->getMessage()); }
     }
 

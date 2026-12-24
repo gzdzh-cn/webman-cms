@@ -181,6 +181,11 @@ function card(theme,data){
         if(!theme.devices[device])continue;
         const link=el('a',label);link.href=theme.preview[device];link.target='_blank';link.rel='noopener';actions.append(link);
     }
+    if(data.permissions.activate&&!data.readonly&&theme.supported){
+        const edit=el('a','编辑模板');
+        edit.href=base+'index?'+new URLSearchParams({section:'files',lang,target_theme:theme.key});
+        actions.append(edit);
+    }
     const canonicalize=theme.current&&data.stored_theme!==theme.key;
     const button=el('button',theme.current?(canonicalize?'保存当前模板':'已启用'):'启用模板',theme.current&&!canonicalize?'cms-theme-active':'cms-primary-action');
     button.type='button';button.dataset.available=data.permissions.activate&&theme.mode_compatible!==false&&theme.supported!==false&&(!theme.current||canonicalize)?'1':'0';button.disabled=button.dataset.available!=='1';

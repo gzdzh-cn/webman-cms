@@ -1,6 +1,6 @@
 {
     "name": "webman-cms",
-    "version": "1.0.42",
+    "version": "1.0.43",
     "upstream": {
         "package": "webman/admin",
         "version": "2.1.7",

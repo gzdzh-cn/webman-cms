@@ -15,6 +15,8 @@ namespace app\cms\service;
 
 use app\cms\repository\CmsRepository;
 use app\cms\ThemeCatalog;
+use app\cms\secure\ThemeInspection;
+use app\cms\template\TemplateMode;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -34,19 +36,31 @@ class TemplateFileService
 
     private function validateInput(array $input): void
     {
-        foreach (['lang', 'theme', 'path', 'activepath', 'filename', 'hash', 'content'] as $key) if (array_key_exists($key, $input) && !is_string($input[$key])) throw new InvalidArgumentException('模板文件参数必须为字符串');
+        foreach (['lang', 'target_theme', 'theme', 'path', 'activepath', 'filename', 'hash', 'content'] as $key) if (array_key_exists($key, $input) && !is_string($input[$key])) throw new InvalidArgumentException('模板文件参数必须为字符串');
     }
 
-    protected function scope(string $lang): array
+    protected function scope(string $lang, string $target = ''): array
     {
         $languages = $this->repository->table('language')->field('mark,title')->order('sort_order,id')->select()->toArray();
+        $allowed=(new LanguageAccessService($this->repository))->allowedLanguages();
+        $languages=array_values(array_filter($languages,static fn($l)=>in_array($l['mark'],$allowed,true)));
         if (!in_array($lang, array_column($languages, 'mark'), true)) throw new InvalidArgumentException('语言不存在');
         $record = $this->repository->table('config')->where(['name' => 'web_tpl_theme', 'lang' => $lang, 'is_del' => 0])->value('value');
         $theme = ThemeCatalog::configured($record === null ? null : (string)$record);
+        $active = $theme;
+        $mode = TemplateMode::current();
+        if ($target !== '' && $target !== $theme) {
+            if (!(new ThemeSwitch($this->repository))->canManage()) throw new InvalidArgumentException('跨主题编辑需要完整语言范围');
+            $theme = ThemeCatalog::canonical($target);
+            if (str_contains($theme,'/')) throw new InvalidArgumentException('请选择已安装的主题');
+            $dir = ThemeCatalog::root($theme);
+            if (!is_file($dir.'/pc/index.htm') && !is_file($dir.'/mobile/index.htm')) throw new InvalidArgumentException('主题不存在');
+            $mode = ThemeInspection::mode(ThemeInspection::inspect($dir,'template/'.$theme),$mode);
+        }
         $root = \app\cms\support\EmbeddedResources::realpath(\app\cms\Paths::templates(''));
         if ($root === false || is_link(\app\cms\Paths::templates(''))) throw new InvalidArgumentException('模板根目录不存在或无效');
         $directory = $this->walk($root, $theme, true);
-        return ['root' => $directory, 'theme' => $theme, 'lang' => $lang, 'languages' => $languages, 'legacy' => false, 'prefix' => '/template/' . $theme];
+        return ['active'=>$active,'mode'=>$mode,'root' => $directory, 'theme' => $theme, 'lang' => $lang, 'languages' => $languages, 'legacy' => false, 'prefix' => '/template/' . $theme];
     }
 
     private function segments(string $path): array
@@ -101,7 +115,7 @@ class TemplateFileService
     public function listing(array $input): array
     {
         $this->validateInput($input);
-        $scope = $this->scope((string)($input['lang'] ?? 'cn')); $path = $this->relative($input, $scope); $directory = $this->walk($scope['root'], $path, true); $items = [];
+        $scope = $this->scope((string)($input['lang'] ?? 'cn'),$input['target_theme'] ?? ''); $path = $this->relative($input, $scope); $directory = $this->walk($scope['root'], $path, true); $items = [];
         foreach (scandir($directory) ?: [] as $name) {
             if ($name === '.' || $name === '..') continue;
             try { $this->segments($name); } catch (InvalidArgumentException) { continue; }
@@ -113,13 +127,13 @@ class TemplateFileService
             $items[] = ['name' => $name, 'path' => $relative, 'kind' => $kind, 'bytes' => is_file($file) ? filesize($file) : null, 'modified' => filemtime($file), 'hash' => $kind === 'image' ? hash_file('sha256', $file) : null, 'url' => $kind === 'image' ? $scope['prefix'] . '/' . $relative : null];
         }
         usort($items, static fn($a, $b) => (($a['kind'] !== 'directory') <=> ($b['kind'] !== 'directory')) ?: strnatcasecmp($a['name'], $b['name']));
-        return ['lang' => $scope['lang'], 'languages' => $scope['languages'], 'theme' => $scope['theme'], 'activepath' => $scope['prefix'] . ($path === '' ? '' : '/' . $path), 'path' => $path, 'items' => $items, 'readonly' => \app\cms\support\EmbeddedResources::has('template'), 'source_extensions' => self::SOURCE_EXTENSIONS];
+        return ['revision'=>TemplateMode::revision(),'mode'=>$scope['mode'],'active'=>$scope['active'],'lang' => $scope['lang'], 'languages' => $scope['languages'], 'theme' => $scope['theme'], 'activepath' => $scope['prefix'] . ($path === '' ? '' : '/' . $path), 'path' => $path, 'items' => $items, 'readonly' => \app\cms\support\EmbeddedResources::has('template'), 'source_extensions' => self::SOURCE_EXTENSIONS];
     }
 
     public function read(array $input): array
     {
         $this->validateInput($input);
-        $scope = $this->scope((string)($input['lang'] ?? 'cn')); $path = $this->relative($input, $scope);
+        $scope = $this->scope((string)($input['lang'] ?? 'cn'),$input['target_theme'] ?? ''); $path = $this->relative($input, $scope);
         if ($this->kind($path) !== 'source') throw new InvalidArgumentException('仅支持htm/js/css/txt源文件');
         $file = $this->walk($scope['root'], $path, false);
         if (filesize($file) > self::MAX_SOURCE_BYTES) throw new InvalidArgumentException('源文件超过2MiB限制');
@@ -128,7 +142,7 @@ class TemplateFileService
         return ['path' => $path, 'content' => $content, 'hash' => hash('sha256', $content), 'lang' => $scope['lang'], 'theme' => $scope['theme'], 'readonly'=>\app\cms\support\EmbeddedResources::has('template')];
     }
 
-    private function source(string $content, string $extension): string
+    private function source(string $content, string $extension, string $mode): string
     {
         if (strlen($content) > self::MAX_SOURCE_BYTES || !mb_check_encoding($content, 'UTF-8') || str_contains($content, "\0")) throw new InvalidArgumentException('源文件必须为2MiB以内的UTF-8文本');
         if ($extension === 'htm') {
@@ -136,7 +150,7 @@ class TemplateFileService
             $content = htmlspecialchars_decode($content, ENT_QUOTES);
         }
         if (preg_match('/<\?(?!xml\b)/i', $content) || preg_match('/<[^>]*\blanguage\s*=\s*(?:"php"|\'php\'|php(?=[\s>]))/i', $content)) throw new InvalidArgumentException('源文件不允许包含PHP起始标签');
-        if ($extension === 'htm') \app\cms\template\TemplateSourcePolicy::validate($content, \app\cms\template\TemplateMode::current());
+        if ($extension === 'htm') \app\cms\template\TemplateSourcePolicy::validate($content, $mode);
         return $content;
     }
 
@@ -144,7 +158,14 @@ class TemplateFileService
     {
         \app\cms\support\EmbeddedResources::assertWritable(\app\cms\Paths::templates());
         $this->validateInput($input);
-        return $this->mutate($input, (string)($input['content'] ?? ''), 'source', $create);
+        $store = new LanguageStateStore('site-theme',$this->repository);
+        return $store->locked(function () use ($store,$input,$create) {
+            $current = $store->read('active')['revision'] ?? 0;
+            if ((string)($input['revision'] ?? '') !== (string)$current || TemplateMode::revision() !== $current) {
+                throw new InvalidArgumentException('网站模板已切换，请刷新后重新打开文件');
+            }
+            return $this->mutate($input,(string)($input['content'] ?? ''),'source',$create);
+        });
     }
 
     public function replaceImage(array $input, string $bytes): array
@@ -174,10 +195,10 @@ class TemplateFileService
 
     private function mutate(array $input, string $bytes, string $kind, bool $create, string $mime = ''): array
     {
-        $scope = $this->scope((string)($input['lang'] ?? 'cn')); $path = $this->relative($input, $scope);
+        $scope = $this->scope((string)($input['lang'] ?? 'cn'),$input['target_theme'] ?? ''); $path = $this->relative($input, $scope);
         if ($this->kind($path) !== $kind) throw new InvalidArgumentException('不支持的模板文件类型');
         // Normalize by the resolved target, never by a separate request filename.
-        if ($kind === 'source') $bytes = $this->source($bytes, strtolower(pathinfo($path, PATHINFO_EXTENSION)));
+        if ($kind === 'source') $bytes = $this->source($bytes, strtolower(pathinfo($path, PATHINFO_EXTENSION)),$scope['mode']);
         if ($kind === 'image') {
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION)); $expected = self::IMAGE_TYPES[$ext];
             if ($mime !== $expected && !($ext === 'ico' && $mime === 'image/x-icon') && !($ext === 'bmp' && $mime === 'image/x-ms-bmp')) throw new InvalidArgumentException('图片格式必须与原文件扩展名一致');
