@@ -103,3 +103,9 @@ foreach (['pc','mobile'] as $device) {
     }
     foreach (glob("$dir/*.htm") as $path) if (str_contains(file_get_contents($path),'assets/demo/')) throw new RuntimeException("Demo fallback in $path");
 }
+foreach (['pc','mobile'] as $device) {
+    $head = file_get_contents("$root/template/webman-default/$device/head.htm");
+    foreach (['{$webman.global.web_title}_{$webman.global.web_name}', '搜索页_{$webman.field.keywords}_{$webman.global.web_name}', '$seo_title'] as $part) {
+        if (!str_contains($head, $part)) throw new RuntimeException("Missing $device SEO title");
+    }
+}
