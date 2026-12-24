@@ -102,13 +102,35 @@ final class PublicCatalog extends Base
         }
         if (($p['type']??'')==='tree') $items=array_values($this->tree($items,'id',$tid));
         [$offset,$limit]=self::window($p);
-        if ($paginate) {
-            $page=max(1,(int)($p['page']??1));
-            return ['data'=>$this->pagination(array_slice($items,($page-1)*$limit,$limit),$page,$limit,count($items))];
-        }
+        if ($paginate) return $this->categoryPage($items,$p,$limit);
         $items=array_slice($items,$offset,$limit);
         if (($p['showalltext']??'off')!=='off') array_unshift($items,['typename'=>$p['showalltext'],'id'=>$tid,'typeid'=>$tid]);
         return ['data'=>$items?:false];
+    }
+
+    private function categoryPage(array $items, array $params, int $size): array
+    {
+        $order = $params['orderby'] ?? 'id';
+        if (!in_array($order, ['id','sort_order','add_time','update_time','typename'], true)) $order = 'id';
+        $direction = strtolower($params['orderway'] ?? '') === 'asc' ? 1 : -1;
+        usort($items, static fn($a,$b) => $direction * (($a[$order] <=> $b[$order]) ?: ($a['id'] <=> $b['id'])));
+        $page = max(1, min(100000, (int)($params['page'] ?? 1)));
+        $slice = array_slice($items, ($page-1)*$size, $size);
+        if ($slice) {
+            // Top-level totals include the entire branch. Son totals include one more level.
+            $key = ($params['type'] ?? 'top') === 'top' ? 'topid' : 'parent_id';
+            $totals = array_fill_keys(array_column($slice,'id'),0);
+            $owners = [];
+            foreach ($this->categories as $id=>$row) {
+                if (isset($totals[$id])) $owners[$id] = $id;
+                elseif (isset($totals[$row[$key]])) $owners[$id] = $row[$key];
+            }
+            $counts = $this->documents()->whereIn('typeid',array_keys($owners))
+                ->field('typeid,COUNT(*) AS amount')->group('typeid')->select();
+            foreach ($counts as $count) $totals[$owners[$count['typeid']]] += (int)$count['amount'];
+            foreach ($slice as $i=>$row) $slice[$i]['article_number'] = $totals[$row['id']];
+        }
+        return ['data'=>$this->pagination($slice,$page,$size,count($items))];
     }
 
     private function tree(array $items,string $key,int $parent,int $depth=0): array

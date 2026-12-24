@@ -26,6 +26,19 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     checkApi(count($data['apiList'][1]['data'])===3 && count($data['apiList'][2]['data'])===2,'list');
     checkApi(array_keys($data['apiGlobal'][1]['data'])===['web_name'],'public global');
     checkApi(count($data['apiChannel'][1]['data'])===2,'channel');
+    $categoryPages=$get($path,[
+        'apiChannellist'=>'type=top&channelid=2&limit=1',
+        'apiChannellist_2'=>'type=son&typeid=3&limit=2&ekey=2',
+        'apiChannellist_3'=>'type=son&typeid=2&limit=2&page=2&orderway=asc&ekey=3',
+    ])['data']['apiChannellist'];
+    $top=$categoryPages[1]['data']['data'][0];
+    checkApi((int)$top['id']===3 && ($top['article_number']??null)===12,'top category total');
+    $children=$categoryPages[2]['data'];
+    checkApi(array_map('intval',array_column($children['data'],'id'))===[22,21]
+        && array_column($children['data'],'article_number')===[4,4],'child order and totals');
+    $last=$categoryPages[3]['data'];
+    checkApi($last['total']===3 && $last['last_page']===2 && (int)$last['data'][0]['id']===12
+        && $last['data'][0]['article_number']===5,'child last page');
     checkApi((int)$data['apiAd'][1]['data']['id']===1,'ad');
     checkApi((int)$data['apiArcview'][1]['data']['aid']===27,'detail');
     checkApi(!empty($data['apiArcview'][1]['data']['content']) && $data['usersConf']===['shop_open'=>0,'dealer_open'=>0],'public content without member configuration');
