@@ -78,3 +78,11 @@ foreach (['pc','mobile'] as $device) {
         if (!str_contains($download,$part)) throw new RuntimeException("Download missing $device/$part");
     }
 }
+foreach (['pc','mobile'] as $device) {
+    $dir = "$root/template/webman-default/$device";
+    foreach (['lists_guestbook'=>['guestbookform','form-fields.htm'], 'lists_single_contact'=>["formid='1'",'form-fields.htm'],
+        'form-fields'=>['attrlist','attr_html','field.hidden','field.submit','dataset.sending']] as $name=>$fields) {
+        $text = file_get_contents("$dir/$name.htm");
+        foreach ($fields as $field) if (!str_contains($text,$field)) throw new RuntimeException("$device/$name missing $field");
+    }
+}

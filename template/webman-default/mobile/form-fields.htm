@@ -1,0 +1,16 @@
+<form class="message-form" action="{$field.action}" method="post" {$field.formhidden} data-message-form onsubmit="if (this.dataset.sending) return false; if ((function () { {$field.submit} }).call(this) !== false) this.dataset.sending = 1; return false;">
+    {webman:volist name='$field.attrlist' id='item'}
+    <div class="form-row">
+        <label class="form-label">{$item.attr_name}</label>
+        <div class="form-control">{$item.attr_html}</div>
+    </div>
+    {/webman:volist}
+    {webman:eq name='$field.IsVertify' value='1'}
+    <div class="form-row">
+        <label class="form-label" for="guestbook-verify">验证码</label>
+        <div class="captcha"><input id="guestbook-verify" name="vertify" autocomplete="off" required placeholder="请输入验证码"><img {$field.VertifyData} alt="点击更换验证码"></div>
+    </div>
+    {/webman:eq}
+    {$field.hidden}
+    <div class="form-submit"><button class="button button-primary" type="submit">提交</button></div>
+</form>
