@@ -60,9 +60,8 @@ final class AssetResolver
     {
         if ($mapped = AssetManifest::resolve($url)) return $mapped;
         if (AssetManifest::entry($url)) return null;
-        $path = parse_url($url, PHP_URL_PATH);
-        if (!is_string($path)) return null;
-        $path = rawurldecode($path);
+        $path = self::urlPath($url);
+        if ($path === null) return null;
         $base = rtrim((string)\app\cms\config\SiteSettings::get('base_path'), '/');
         if ($base !== '' && str_starts_with($path, $base . '/')) $path = substr($path, strlen($base));
         if (self::hasPrivateSegment($path)) return null;
@@ -103,5 +102,14 @@ final class AssetResolver
             }
         }
         return null;
+    }
+
+    private static function urlPath(string $url): ?string
+    {
+        // Some LC_CTYPE settings make parse_url replace UTF-8 bytes with "_".
+        // Escape only non-ASCII runs and decode once before all path checks.
+        $ascii = preg_replace_callback('/[\x80-\xff]+/',static fn($m)=>rawurlencode($m[0]),$url);
+        $path = parse_url($ascii, PHP_URL_PATH);
+        return is_string($path) ? rawurldecode($path) : null;
     }
 }
