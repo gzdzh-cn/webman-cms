@@ -208,7 +208,7 @@ class Template
             if (!$this->checkCache($cacheFile)) {
                 // 缓存无效 重新模板编译
                 $content = $this->readSource($template);
-                $this->compiler($content, $cacheFile);
+                $this->compiler($content, $cacheFile, true);
             }
             // 页面缓存
             ob_start();
@@ -368,7 +368,7 @@ class Template
      * @param string    $content 模板内容
      * @param string    $cacheFile 缓存文件名
      */
-    private function compiler(&$content, &$cacheFile): void
+    private function compiler(&$content, &$cacheFile, bool $fileSource = false): void
     {
         $this->dynamicExpansion = false;
         // 判断是否启用布局
@@ -412,7 +412,14 @@ class Template
         if ($this->dynamicExpansion) {
             $cacheFile .= '.render-' . bin2hex(random_bytes(16));
         }
-        $this->storage->write($cacheFile, $content, !$this->dynamicExpansion && (bool)$this->config['tpl_cache']);
+        // Development still reads every dependency, compiles all tags and
+        // validates the resulting AST on each request. Only the subsequent
+        // deterministic PHP compatibility pass can reuse work for static files.
+        $memoizeRewrite = $fileSource && !$this->dynamicExpansion
+            && !$this->config['tpl_cache'] && \app\cms\cache\CachePolicy::isDevelopment()
+            && Runtime::context()?->module === 'home' && empty(Runtime::context()->memo['cms.theme.preview'])
+            && is_array(\Webman\Context::get('cms.cache.policy'));
+        $this->storage->write($cacheFile, $content, !$this->dynamicExpansion && (bool)$this->config['tpl_cache'], $memoizeRewrite);
         $this->includeFile = [];
     }
 
