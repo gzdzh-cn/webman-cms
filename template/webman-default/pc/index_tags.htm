@@ -1,0 +1,18 @@
+{webman:include file='head.htm' /}
+{webman:include file='header.htm' /}
+<main id="main-content">
+    <section class="page-banner search-banner">
+        <div class="container"><span class="eyebrow">TOPICS</span><h1>标签索引</h1></div>
+    </section>
+    <section class="section">
+        <div class="container">
+            <div class="search-heading"><h2>最新标签</h2></div>
+            <nav aria-label="最新标签" style="display:flex;flex-wrap:wrap;gap:1rem">
+                {webman:tags getall='0' sort='new' row='100' empty='暂无标签'}
+                <a class="card-category" href="{$field.link}" {$field.target}>{$field.tag}</a>
+                {/webman:tags}
+            </nav>
+        </div>
+    </section>
+</main>
+{webman:include file='footer.htm' /}
