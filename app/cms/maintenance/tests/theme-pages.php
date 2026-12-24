@@ -66,3 +66,9 @@ foreach (["loop='10' tagid='wmNews'", "arcpagelist tagid='wmNews' pagesize='3'",
     if (!str_contains($news,$part)) throw new RuntimeException('Mobile news pagination missing');
 }
 if (!is_file("$root/template/webman-default/mobile/system/arclist_wmNews.htm")) throw new RuntimeException('Missing news fragment');
+foreach (['pc','mobile'] as $device) {
+    $gallery = file_get_contents("$root/template/webman-default/$device/view_images.htm");
+    foreach (['viewer.htm','neighbors.htm','topics.htm','arcclick'] as $part) {
+        if (!str_contains($gallery,$part)) throw new RuntimeException("Gallery missing $device/$part");
+    }
+}
