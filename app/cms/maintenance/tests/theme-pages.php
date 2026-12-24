@@ -15,3 +15,6 @@ foreach (['pc','mobile'] as $device) {
     }
 }
 echo "Webman theme pages OK\n";
+foreach (glob($root.'/template/webman-default/*/*.htm') as $file) {
+    if (str_contains(file_get_contents($file),'/template/webman-default/')) throw new RuntimeException("Non-portable resource in $file");
+}
