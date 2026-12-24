@@ -40,6 +40,12 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     checkApi($last['total']===3 && $last['last_page']===2 && (int)$last['data'][0]['id']===12
         && $last['data'][0]['article_number']===5,'child last page');
     checkApi((int)$data['apiAd'][1]['data']['id']===1,'ad');
+    $navigation=$get($path,['apiNavigation'=>'position_id=1'])['data']['apiNavigation'][1];
+    foreach ($navigation as $link) {
+        if (!$link['type_id']) continue;
+        checkApi((int)$link['id']===(int)$link['type_id'] && isset($link['typename'],$link['current_channel']),'linked navigation');
+        if ((int)$link['id']===8) checkApi($link['typename']==='公司简介','navigation category title');
+    }
     checkApi((int)$data['apiArcview'][1]['data']['aid']===27,'detail');
     checkApi(!empty($data['apiArcview'][1]['data']['content']) && $data['usersConf']===['shop_open'=>0,'dealer_open'=>0],'public content without member configuration');
     $queries = $get($path,[

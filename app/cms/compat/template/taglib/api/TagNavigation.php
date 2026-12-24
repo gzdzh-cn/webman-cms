@@ -10,6 +10,16 @@ namespace app\cms\compat\template\taglib\api;
 
 final class TagNavigation extends Base
 {
+    public function getAll($position_id = null)
+    {
+        return $this->getNavigation($position_id) ?: [];
+    }
+
+    public function getSon($nav_id = null)
+    {
+        return $this->getNavigation(null, $nav_id) ?: [];
+    }
+
     public function getNavigation($position_id = null, $nav_id = null)
     {
         $options = [];

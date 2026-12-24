@@ -157,11 +157,15 @@ final class PublicCatalog extends Base
     {
         if (empty($p['position_id']) && empty($p['nav_id'])) return false;
         $q=Db::name('nav_list')->where(['is_del'=>0,'status'=>1]);
-        if (!empty($p['position_id'])) $q->where('position_id',(int)$p['position_id']);
+        if (empty($p['nav_id'])) $q->where('position_id',(int)$p['position_id']);
         $items=[];
         foreach ($q->order('sort_order asc,nav_id asc')->select() as $row) {
-            if ($row['type_id'] && !isset($this->categories[$row['type_id']])) continue;
-            $row['nav_pic']=get_absolute_url($row['nav_pic'],'url',true);
+            if ($row['type_id']) {
+                $category=$this->categories[$row['type_id']]??null;
+                if (!$category) continue;
+                $row+=array_intersect_key($category,array_flip(['id','current_channel','typename']));
+            }
+            if ($row['nav_pic']!=='') $row['nav_pic']=get_absolute_url($row['nav_pic'],'url',true);
             $items[]=$row;
         }
         return $this->tree($items,'nav_id',(int)($p['nav_id']??0));
