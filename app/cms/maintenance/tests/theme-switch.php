@@ -44,3 +44,9 @@ foreach (['webman'=>'eyou','eyou'=>'webman'] as $mode=>$other) {
     } catch (InvalidArgumentException|\app\cms\template\TemplateModeException) {}
 }
 echo "Template editor dialect OK\n";
+
+$state=['ids'=>['cn'=>1,'qt'=>42],'themes'=>['cn'=>'main','qt'=>'old'],'theme'=>'main'];
+foreach ([[42,'changed','old'],[43,'main','main'],[43,null,'main']] as [$id,$config,$expected]) {
+    if (\app\cms\template\TemplateMode::selectedTheme($state,'qt',$id,$config)!==$expected) throw new RuntimeException('Language mark reuse');
+}
+echo "Recreated languages inherit current theme OK\n";

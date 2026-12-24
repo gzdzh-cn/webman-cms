@@ -221,7 +221,7 @@ final class ThemeSwitch
             }
         }
         $revision = $before['revision'] + 1;
-        $active = ['revision'=>$revision,'mode'=>$target['mode'],'themes'=>$target['themes'],'theme'=>reset($target['themes'])];
+        $active = ['revision'=>$revision,'ids'=>$before['ids'],'mode'=>$target['mode'],'themes'=>$target['themes'],'theme'=>reset($target['themes'])];
         $this->store->write('active',$active);
         $this->store->write('switch.'.$revision,['revision'=>$revision,'actor'=>(int)admin_id(),'time'=>time(),
             'before'=>$before,'after'=>$active,'status'=>$status]);

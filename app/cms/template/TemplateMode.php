@@ -43,6 +43,15 @@ final class TemplateMode
         return $context->memo['theme.snapshot'];
     }
 
+    public static function selectedTheme(array $snapshot, string $lang, int $languageId, ?string $configured): string
+    {
+        // Reusing a language mark must not resurrect a deleted language's theme.
+        if (isset($snapshot['ids'][$lang]) && (int)$snapshot['ids'][$lang] === $languageId) {
+            return \app\cms\ThemeCatalog::configured($snapshot['themes'][$lang] ?? $snapshot['theme']);
+        }
+        return \app\cms\ThemeCatalog::configured($configured ?? $snapshot['theme'] ?? null);
+    }
+
     public static function revision(?CmsContext $context = null): int
     {
         return self::snapshot($context)['revision'] ?? 0;

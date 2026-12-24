@@ -186,8 +186,8 @@ function card(theme,data){
         edit.href=base+'index?'+new URLSearchParams({section:'files',lang,target_theme:theme.key});
         actions.append(edit);
     }
-    const canonicalize=theme.current&&data.stored_theme!==theme.key;
-    const button=el('button',theme.current?(canonicalize?'保存当前模板':'已启用'):'启用模板',theme.current&&!canonicalize?'cms-theme-active':'cms-primary-action');
+    const canonicalize=theme.current&&(!data.uniform||data.stored_theme!==theme.key);
+    const button=el('button',theme.current?(canonicalize?'全站启用':'已启用'):'启用模板',theme.current&&!canonicalize?'cms-theme-active':'cms-primary-action');
     button.type='button';button.dataset.available=data.permissions.activate&&theme.mode_compatible!==false&&theme.supported!==false&&(!theme.current||canonicalize)?'1':'0';button.disabled=button.dataset.available!=='1';
     if(!data.permissions.activate)button.title='需要模板编辑权限及完整语言范围';
     else if(theme.supported===false)button.title='模板包含不支持的内容，请查看适配详情';
@@ -202,7 +202,7 @@ async function listing(){
         document.querySelector('.cms-template-footnote').textContent=data.readonly?'主题已内置于二进制，可预览和切换；新增或修改主题需重新构建。':'新增模板后点击刷新即可显示。模板文件不完整也可启用，访问缺失页面时将显示错误。';
         $('language').replaceChildren(...data.languages.map(item=>{const option=el('option',item.title+' ('+item.mark+')'+(Number(item.status)===1?'':' · 已停用'));option.value=item.mark;option.selected=item.mark===lang;return option;}));
         catalog=data;csrf=data.csrf;$('history-open').hidden=!data.permissions.activate;
-        $('theme-summary').textContent='当前模板　'+(data.themes.find(t=>t.current)?.name||data.current)+'　·　'+modeName(data.template_mode)+'　｜　切换范围为全站所有语言';
+        $('theme-summary').textContent='当前模板　'+(data.themes.find(t=>t.current)?.name||data.current)+'　·　'+modeName(data.template_mode)+(data.uniform?'':'　·　各语言正在使用不同主题')+'　｜　切换范围为全站所有语言';
         renderCards();
         message(data.themes.length?(data.permissions.activate?'':'当前账号可查看和预览，启用需要模板编辑权限。'):'未找到网站模板，请检查模板目录');
     }catch(error){message(error.message,'error');}finally{busy=false;controls(false);}

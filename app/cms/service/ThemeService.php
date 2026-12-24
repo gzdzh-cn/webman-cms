@@ -21,6 +21,12 @@ class ThemeService
         $record = $this->configuration($scope['lang']);
         $current = ThemeCatalog::configured($record['value'] ?? null);
         $requirements = $this->requirements($scope['lang']);
+        $uniform = true;
+        foreach ($scope['languages'] as $language) {
+            if ($language['mark'] === $scope['lang']) continue;
+            $other = $this->configuration($language['mark']);
+            if (ThemeCatalog::configured($other['value'] ?? null) !== $current) { $uniform = false; break; }
+        }
         $themes = [];
         foreach (ThemeCatalog::all() as $theme) {
             $check = $this->inspect($theme['key'], $scope['lang'], $requirements);
@@ -35,7 +41,7 @@ class ThemeService
             }
             $themes[] = $theme;
         }
-        return ['lang' => $scope['lang'], 'languages' => $scope['languages'], 'current' => $current,
+        return ['lang' => $scope['lang'], 'languages' => $scope['languages'], 'current' => $current, 'uniform'=>$uniform,
             'readonly'=>\app\cms\support\EmbeddedResources::has('template'), 'stored_theme' => $record['value'] ?? null, 'template_mode' => \app\cms\template\TemplateMode::current(), 'themes' => $themes];
     }
 
