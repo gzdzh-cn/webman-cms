@@ -67,6 +67,12 @@ class Channelfield extends Model
      */
     public function getListByWhere($map = array(), $field = '*', $index_key = '')
     {
+        $context = \app\cms\CmsContext::current();
+        $reuse = $context->module === 'home' && is_array($map) && array_keys($map) === ['channel_id']
+            && is_numeric($map['channel_id']) && $field === '*' && $index_key === 'name';
+        if ($reuse && isset($context->memo['fields.byChannel'][$map['channel_id']])) {
+            return $context->memo['fields.byChannel'][$map['channel_id']];
+        }
         $result = Db::name('Channelfield')->field($field)
             ->where($map)
             ->order('sort_order asc, channel_id desc, id desc')
@@ -75,6 +81,7 @@ class Channelfield extends Model
         if (!empty($index_key)) {
             $result = convert_arr_key($result, $index_key);
         }
+        if ($reuse) $context->memo['fields.byChannel'][$map['channel_id']] = $result;
         
         return $result;
     }

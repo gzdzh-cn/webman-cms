@@ -80,7 +80,8 @@ final class CmsContext
 
     public function load(): void
     {
-        unset($this->memo['public.language'], $this->memo['api.categories']);
+        unset($this->memo['public.language'], $this->memo['api.categories'],
+            $this->memo['fields.byChannel'], $this->memo['fields.params']);
         $this->global = [];
         $this->config['groups'] = [];
         $allLanguages = Db::name('language')->order('id asc')->select()->toArray();

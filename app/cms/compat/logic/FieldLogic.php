@@ -33,6 +33,18 @@ use app\cms\compat\Db;
  */
 class FieldLogic extends Model
 {
+    private function parameterMap(): array
+    {
+        $context = \app\cms\CmsContext::current();
+        if (isset($context->memo['fields.params'])) return $context->memo['fields.params'];
+        $map = [];
+        $rows = Db::name('field_custom_param')->field('id,dfvalue,name,channel_id')
+            ->order('dtype ASC, sort_order ASC, id ASC')->select();
+        foreach ($rows as $row) $map[$row['channel_id']][$row['name']][$row['id']] = $row;
+        if ($context->module === 'home') $context->memo['fields.params'] = $map;
+        return $map;
+    }
+
     /**
      * 查询解析模型数据用以页面展示
      * @param array $data 表数据
@@ -99,15 +111,7 @@ class FieldLogic extends Model
             $province_list = null;
             $area_list = null;
             $fieldCustomParamList = null;
-            if (null === $fieldCustomParamList) {
-                $fieldCustomParamList = array();
-                $fieldCustomParamRow = Db::name('field_custom_param')->field('id,dfvalue,name,channel_id')->order('dtype ASC, sort_order ASC, id ASC')->select();
-                foreach ($fieldCustomParamRow as $k => $v) {
-                    $fieldCustomParamList[$v['channel_id']][$v['name']][$v['id']] = $v;
-                }
-            }
-
-            $baseTag = new \app\cms\compat\template\taglib\api\Base;
+            $baseTag = $is_minipro === true ? new \app\cms\compat\template\taglib\api\Base : null;
             foreach ($data as $key => $val) {
                 $dtype = !empty($fieldInfo[$key]) ? $fieldInfo[$key]['dtype'] : '';
                 if (empty($dtype)) {
@@ -192,6 +196,7 @@ class FieldLogic extends Model
                         }
                     case 'checkboxs':
                         {
+                            $fieldCustomParamList ??= $this->parameterMap();
                             $channel_id_tmp = $fieldInfo[$key]['channel_id'];
                             $field_name_tmp = $fieldInfo[$key]['name'];
                             $fieldCustomParamInfo = empty($fieldCustomParamList[$channel_id_tmp][$field_name_tmp]) ? [] : $fieldCustomParamList[$channel_id_tmp][$field_name_tmp];
@@ -206,6 +211,7 @@ class FieldLogic extends Model
                     case 'radios':
                     case 'selects':
                         {
+                            $fieldCustomParamList ??= $this->parameterMap();
                             $channel_id_tmp = $fieldInfo[$key]['channel_id'];
                             $field_name_tmp = $fieldInfo[$key]['name'];
                             $fieldCustomParamInfo = empty($fieldCustomParamList[$channel_id_tmp][$field_name_tmp]) ? [] : $fieldCustomParamList[$channel_id_tmp][$field_name_tmp];
