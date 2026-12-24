@@ -113,3 +113,9 @@ foreach (['pc'=>5,'mobile'=>6] as $device=>$count) {
     $html = file_get_contents("$root/template/webman-default/$device/view_article.htm");
     if (!str_contains($html,"artlist typeid='3' loop='$count'")) throw new RuntimeException('Article product recommendations');
 }
+foreach (['pc'=>9,'mobile'=>8] as $device=>$count) {
+    $html = file_get_contents("$root/template/webman-default/$device/lists_article_img.htm");
+    foreach (["pagesize='$count'",'viewer.htm','href="{$field.litpic}"','figcaption'] as $part) {
+        if (!str_contains($html, $part)) throw new RuntimeException("Missing image list preview $device");
+    }
+}
