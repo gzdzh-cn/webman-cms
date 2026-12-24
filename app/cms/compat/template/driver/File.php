@@ -29,6 +29,7 @@ class File
     protected $cacheFile;
     private \app\cms\security\TemplateCache $secureCache;
     private bool $persistent = true;
+    private bool $fresh = false;
 
     public function __construct(string $mode = 'eyou', int $lifetime = 0)
     {
@@ -60,6 +61,7 @@ class File
         // Persistent bytes must use exactly the dialect checked by the AST policy.
         $this->secureCache->write((string)$cacheFile, (string)$content, $persist);
         $this->persistent = $persist;
+        $this->fresh = true;
     }
 
     private function executable(string $bytes): string
@@ -69,7 +71,7 @@ class File
         if (!$this->persistent || strlen($bytes) > 262144) return Runtime::rewriteCompiled($bytes);
         static $programs = [];
         $key = hash('sha256', $bytes);
-        if (isset($programs[$key])) return $programs[$key];
+        if (!$this->fresh && isset($programs[$key])) return $programs[$key];
         $program = Runtime::rewriteCompiled($bytes);
         if (strlen($program) <= 524288) {
             if (count($programs) >= 32) array_shift($programs);

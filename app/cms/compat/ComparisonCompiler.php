@@ -12,6 +12,7 @@ use PhpParser\Node\Scalar\String_;
 final class ComparisonCompiler
 {
     private int $temporary = 0;
+    private bool $hasExternal = false;
     private string $prefix;
 
     public static function rewrite(string $php): string
@@ -20,10 +21,16 @@ final class ComparisonCompiler
         $parser = (new \PhpParser\ParserFactory())->createForHostVersion();
         try { $old = $parser->parse($php); } catch (\PhpParser\Error $error) { return $php; }
         if (!$old) return $php;
+        $clone = new \PhpParser\NodeTraverser(new \PhpParser\NodeVisitor\CloningVisitor(), new \PhpParser\NodeVisitor\NameResolver(null, ['replaceNodes'=>false]));
+        $new = self::transform($clone->traverse($old), $php);
+        return (new \PhpParser\PrettyPrinter\Standard())->printFormatPreserving($new, $old, $parser->getTokens());
+    }
+
+    public static function transform(array $nodes, string $php): array
+    {
+        if (!str_contains($php, '::tagCondition(') && !str_contains($php, '::tagSwitch(')) return $nodes;
         $compiler = new self(); $compiler->prefix = '__eyou_compare_' . substr(hash('sha256', $php), 0, 16) . '_';
         while (str_contains($php, '$' . $compiler->prefix)) $compiler->prefix .= '_';
-        $clone = new \PhpParser\NodeTraverser(new \PhpParser\NodeVisitor\CloningVisitor(), new \PhpParser\NodeVisitor\NameResolver(null, ['replaceNodes'=>false]));
-        $new = $clone->traverse($old);
         $visitor = new class($compiler) extends \PhpParser\NodeVisitorAbstract {
             public function __construct(private ComparisonCompiler $compiler) {}
             public function leaveNode(Node $node) {
@@ -33,8 +40,7 @@ final class ComparisonCompiler
                 return null;
             }
         };
-        $new = (new \PhpParser\NodeTraverser($visitor))->traverse($new);
-        return (new \PhpParser\PrettyPrinter\Standard())->printFormatPreserving($new, $old, $parser->getTokens());
+        return (new \PhpParser\NodeTraverser($visitor))->traverse($nodes);
     }
 
     public function marker(Node $node, string $method): bool
@@ -122,6 +128,7 @@ final class ComparisonCompiler
     {
         $call=$this->copy($call);$temporaries=[];
         $capture=function(Expr $expression)use(&$temporaries):array {
+            $this->hasExternal = true;
             $temporary=$this->temporary();$temporary->setAttribute('comparisonExternal',true);$temporaries[]=$temporary;
             return [clone $temporary,new Expr\Assign(clone $temporary,$expression)];
         };
@@ -148,6 +155,7 @@ final class ComparisonCompiler
     /** Temporary storage is scoped to the native statement, never worker state. */
     public function cleanStatement(Stmt $statement): Node|array
     {
+        if (!$this->hasExternal) return $statement;
         $temporaries=[];$find=function(Node $node)use(&$find,&$temporaries):void {
             if ($node instanceof Node\FunctionLike || $node instanceof Stmt\Class_) return;
             if ($node instanceof Expr\Variable && $node->getAttribute('comparisonExternal') && is_string($node->name)) $temporaries[$node->name]=$this->copy($node);

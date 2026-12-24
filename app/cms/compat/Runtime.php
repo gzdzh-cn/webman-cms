@@ -443,7 +443,7 @@ final class Runtime
             $result.=$value;
             if (!in_array($id,[T_WHITESPACE,T_COMMENT,T_DOC_COMMENT],true)) $previous=$id;
         }
-        return ResourceFilesystem::rewrite(OffsetCompiler::rewrite(ComparisonCompiler::rewrite($result)));
+        return ResourceFilesystem::rewrite(OffsetCompiler::rewrite($result, true));
     }
 
     public static function resolveTemplate(string $file, ?string $viewPath = null, ?string $allowedRoot = null): string

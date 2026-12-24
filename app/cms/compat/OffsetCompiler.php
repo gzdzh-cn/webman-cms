@@ -21,7 +21,7 @@ final class OffsetCompiler
     private bool $returnsReference = false;
     private array $constantAliases = [];
 
-    public static function rewrite(string $php): string
+    public static function rewrite(string $php, bool $comparisons = false): string
     {
         $parser = (new \PhpParser\ParserFactory())->createForHostVersion();
         try { $old = $parser->parse($php); }
@@ -33,6 +33,7 @@ final class OffsetCompiler
         $clone = new \PhpParser\NodeTraverser(new \PhpParser\NodeVisitor\CloningVisitor(),
             new \PhpParser\NodeVisitor\NameResolver(null, ['replaceNodes' => false]));
         $new = $clone->traverse($old);
+        if ($comparisons) $new = ComparisonCompiler::transform($new, $php);
         $compiler = new self();
         $compiler->temporaryPrefix = '__eyou_offset_' . substr(hash('sha256', $php), 0, 16) . '_';
         while (str_contains($php, '$' . $compiler->temporaryPrefix)) $compiler->temporaryPrefix .= '_';
