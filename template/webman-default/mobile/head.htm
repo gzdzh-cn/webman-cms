@@ -11,7 +11,11 @@
     {webman:eq name='$wmSection' value='search'}
     <title>搜索页_{$webman.field.keywords}_{$webman.global.web_name}</title>
     {webman:else /}
+    {webman:eq name='$wmSection' value='tag'}
+    <title>{$webman.field.seo_title}_标签页_{$webman.global.web_name}</title>
+    {webman:else /}
     <title>{$seo_title|default=$webman.global.web_name}</title>
+    {/webman:eq}
     {/webman:eq}
     {/webman:eq}
     {webman:eq name='$wmSection' value='search'}

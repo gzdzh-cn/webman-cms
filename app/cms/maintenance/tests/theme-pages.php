@@ -119,3 +119,6 @@ foreach (['pc'=>9,'mobile'=>8] as $device=>$count) {
         if (!str_contains($html, $part)) throw new RuntimeException("Missing image list preview $device");
     }
 }
+if (!str_contains(file_get_contents("$root/template/webman-default/mobile/head.htm"), '{$webman.field.seo_title}_标签页_{$webman.global.web_name}')) {
+    throw new RuntimeException('Invalid mobile tag title');
+}
