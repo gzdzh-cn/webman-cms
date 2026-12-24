@@ -243,8 +243,7 @@ class Template
         if ($config) {
             $this->config($config);
         }
-        \app\cms\template\TemplateSourcePolicy::validate((string)$content, $this->config['template_mode'], '[string]');
-        $content = \app\cms\template\TemplateDialect::normalize((string)$content, $this->config['template_mode'], '[string]');
+        $content = \app\cms\template\TemplateSourcePolicy::validatedSource((string)$content, $this->config['template_mode'], '[string]');
         $cacheFile = $this->config['cache_path'] . $this->config['cache_prefix'] . $this->cacheSignature($content) . '.' . ltrim($this->config['cache_suffix'], '.');
         if (!$this->checkCache($cacheFile)) {
             // 缓存无效 模板编译
@@ -1354,8 +1353,7 @@ class Template
     private function readSource(string $path): string
     {
         $source = (string)file_get_contents($path);
-        \app\cms\template\TemplateSourcePolicy::validate($source, $this->config['template_mode'], $path);
-        return \app\cms\template\TemplateDialect::normalize($source, $this->config['template_mode'], $path);
+        return \app\cms\template\TemplateSourcePolicy::validatedSource($source, $this->config['template_mode'], $path);
     }
 
     private function displayCacheKey(?string $id = null): string

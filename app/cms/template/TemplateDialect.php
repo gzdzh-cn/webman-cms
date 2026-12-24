@@ -63,7 +63,14 @@ final class TemplateDialect
     {
         $source = $this->source; $length = strlen($source); $output = ''; $i = 0;
         while ($i < $length) {
-            if (preg_match('/\G<\?(?:php\b|=)/Ai', $source, $php, 0, $i)) {
+            // Only a template brace or PHP opening can start a token.
+            $plain = strcspn($source,'{<',$i);
+            if ($plain > 0) {
+                $output .= substr($source,$i,$plain);
+                $i += $plain;
+                if ($i === $length) break;
+            }
+            if ($source[$i] === '<' && preg_match('/\G<\?(?:php\b|=)/Ai', $source, $php, 0, $i)) {
                 $end = $i;
                 foreach (token_get_all(substr($source, $i)) as $part) {
                     $end += strlen(is_array($part) ? $part[1] : $part);
@@ -72,7 +79,7 @@ final class TemplateDialect
                 $raw = substr($source, $i, $end - $i);
                 $output .= $this->php($raw, $i, true); $i = $end; continue;
             }
-            if ($source[$i] !== '{' || !$this->isTemplateStart(substr($source, $i))) {
+            if ($source[$i] !== '{' || !$this->isTemplateStart($i)) {
                 $output .= $source[$i++]; continue;
             }
             $end = $this->braceEnd($i);
@@ -137,11 +144,11 @@ final class TemplateDialect
         return $catalogs[$kind];
     }
 
-    private function isTemplateStart(string $tail): bool
+    private function isTemplateStart(int $offset): bool
     {
         static $pattern;
-        $pattern ??= '/^\{\h*(?:\/?\h*(?:eyou|webman)\h*:|\$|[:~]|\+\+|--|\/(?:\*|\/)|\/?(?:literal|include|extend|layout|taglib|block|' . implode('|', array_keys(self::definitions(false))) . ')\b)/i';
-        return (bool)preg_match($pattern, $tail);
+        $pattern ??= '/\G\{\h*(?:\/?\h*(?:eyou|webman)\h*:|\$|[:~]|\+\+|--|\/(?:\*|\/)|\/?(?:literal|include|extend|layout|taglib|block|' . implode('|', array_keys(self::definitions(false))) . ')\b)/i';
+        return (bool)preg_match($pattern,$this->source,$matches,0,$offset);
     }
 
     private function braceEnd(int $start): ?int

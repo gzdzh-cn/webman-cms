@@ -35,7 +35,14 @@ final class TemplateSourcePolicy
 
     public static function validate(string $source, string $mode, string $path = '[string]'): void
     {
+        self::validatedSource($source,$mode,$path);
+    }
+
+    /** Reuse the exact canonical bytes produced by the validation pass. */
+    public static function validatedSource(string $source, string $mode, string $path = '[string]'): string
+    {
         $offset = 0;
+        $checked = [];
         try {
             if (preg_match('/<\?/i', $source, $match, PREG_OFFSET_CAPTURE)
                 || preg_match('/<[^>]*\blanguage\s*=\s*(?:"php"|\'php\'|php(?=[\s>]))/i', $source, $match, PREG_OFFSET_CAPTURE)) {
@@ -45,7 +52,9 @@ final class TemplateSourcePolicy
             self::validateUnsupportedTags($source, $path);
             $length = strlen($source);
             while ($offset < $length) {
-                if ($source[$offset] !== '{') { ++$offset; continue; }
+                $start = strpos($source,'{',$offset);
+                if ($start === false) break;
+                $offset = $start;
                 if (preg_match('/\G\{\h*(?:(eyou|webman)\h*:\h*)?literal\h*\}/Ai', $source, $opening, 0, $offset)) {
                     $namespace = strtolower($opening[1] ?? '');
                     if ($namespace === '' || $namespace === $mode) {
@@ -60,7 +69,10 @@ final class TemplateSourcePolicy
                 $token = substr($source, $offset, $end - $offset + 1);
                 if (preg_match('/^\{\h*(?:\/\h*)?(?:(?:eyou|webman)\h*:\h*)?php\b/i', $token)) throw new InvalidArgumentException('禁止嵌入PHP代码');
                 if (preg_match('/^\{(?:\$|[:~][\$a-zA-Z_]|\+\+\$|--\$)/', $token)) {
-                    self::validateCompiledTag($token);
+                    if (!isset($checked[$token])) {
+                        self::validateCompiledTag($token);
+                        if (count($checked) < 512) $checked[$token] = true;
+                    }
                     $offset = $end + 1; continue;
                 }
                 if (preg_match('/^\{(?:(?:eyou|webman):)?([a-zA-Z_][\w-]*)\b(.*)\}$/s', $token, $tag)) {
@@ -76,7 +88,7 @@ final class TemplateSourcePolicy
                 // Unknown JavaScript/CSS braces must not swallow template expressions.
                 ++$offset;
             }
-            TemplateDialect::normalize($source, $mode, $path);
+            return TemplateDialect::normalize($source, $mode, $path);
         } catch (\Throwable $error) {
             if ($error instanceof TemplateModeException || str_starts_with($error->getMessage(), $path.' 第')) throw $error;
             throw new InvalidArgumentException($path.' 第'.(substr_count(substr($source, 0, $offset), "\n") + 1).'行：'.$error->getMessage(), 0, $error);

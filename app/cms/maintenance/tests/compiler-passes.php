@@ -21,3 +21,16 @@ foreach (['$row["price"] == 0', '$row["child"]["n"] < $n', 'strlen($row["name"])
     if ($current !== 'yes' || $current !== $legacy) throw new RuntimeException($expr);
 }
 echo "Compiler passes OK\n";
+
+foreach (['eyou','webman'] as $dialect) {
+    $token = '{$'.$dialect.'.field.title}';
+    $src = "<p>文本</p>\n{".$dialect.":literal}{eyou:tags /}{/".$dialect.":literal}".$token.$token;
+    $result = \app\cms\template\TemplateSourcePolicy::validatedSource($src,$dialect);
+    if ($result !== \app\cms\template\TemplateDialect::normalize($src,$dialect)
+        || substr_count($result,'{$eyou.field.title}') !== 2) throw new RuntimeException('Source normalization changed');
+    try {
+        \app\cms\template\TemplateSourcePolicy::validatedSource($src."\n<?php echo 1; ?>",$dialect);
+        throw new LogicException('Embedded PHP accepted');
+    } catch (InvalidArgumentException) {}
+}
+echo "Validated source OK\n";
