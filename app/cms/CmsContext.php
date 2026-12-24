@@ -80,16 +80,20 @@ final class CmsContext
 
     public function load(): void
     {
+        unset($this->memo['public.language'], $this->memo['api.categories']);
         $this->global = [];
         $this->config['groups'] = [];
         $allLanguages = Db::name('language')->order('id asc')->select()->toArray();
         $policy = new \app\cms\service\LanguagePolicy();
-        $main = $policy->main();
+        $main = (string)($allLanguages[0]['mark'] ?? '');
+        if ($main === '') throw new \RuntimeException('未配置系统主语言');
         $this->config['main_lang'] = $main;
         $enabled = $policy->enabled();
         $backend = $this->module === 'admin' || ($this->request && preg_match('#^/web-admin(?:/|$)#', $this->request->path()));
         $languages = array_values(array_filter($allLanguages, static fn($row) => (int)$row['status'] === 1));
-        $public = $policy->publicLanguages();
+        $public = $enabled ? $languages : array_values(array_filter($languages, static fn($row) => $row['mark'] === $main));
+        // is_language() counts all installed languages, unlike lang_switch_on.
+        if (!$backend) $this->memo['public.language'] = $enabled && count($allLanguages)>1 ? count($allLanguages) : false;
         $available = array_column($backend ? $allLanguages : $public, null, 'mark');
         $default = $main;
         if ($enabled) foreach ($languages as $language) if ((int)$language['is_home_default'] === 1) { $default = (string)$language['mark']; break; }

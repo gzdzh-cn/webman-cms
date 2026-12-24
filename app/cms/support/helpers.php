@@ -54,6 +54,10 @@ function get_home_site() { return CmsContext::current()->site; }
 function isMobile() { return CmsContext::current()->device === 'mobile'; }
 function is_language()
 {
+    $context = CmsContext::current();
+    if ($context->module === 'home' && isset($context->memo['public.language'])) {
+        return $context->memo['public.language'];
+    }
     $policy = new \app\cms\service\LanguagePolicy();
     $number = count($policy->all());
     return $policy->enabled() && $number > 1 ? $number : false;
