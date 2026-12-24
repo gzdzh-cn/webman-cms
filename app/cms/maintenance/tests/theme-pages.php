@@ -125,3 +125,5 @@ if (!str_contains(file_get_contents("$root/template/webman-default/mobile/head.h
 if (!str_contains(file_get_contents("$root/template/webman-default/mobile/header.htm"), 'web_attr_13|default=$webman.global.web_logo')) {
     throw new RuntimeException('Mobile logo must prefer the device setting');
 }
+$style = file_get_contents("$root/template/webman-default/assets/site.css");
+if (!preg_match('/\.channel-cover\{[^}]*mask-image:linear-gradient/', $style)) throw new RuntimeException('Banner text contrast');
