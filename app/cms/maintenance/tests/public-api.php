@@ -28,6 +28,7 @@ foreach (['/index.php?m=api&c=v1.Api&a=index','/index.php/api/v1/Api/index','/ap
     checkApi(count($data['apiChannel'][1]['data'])===2,'channel');
     checkApi((int)$data['apiAd'][1]['data']['id']===1,'ad');
     checkApi((int)$data['apiArcview'][1]['data']['aid']===27,'detail');
+    checkApi(!empty($data['apiArcview'][1]['data']['content']) && $data['usersConf']===['shop_open'=>0,'dealer_open'=>0],'public content without member configuration');
     $queries = $get($path,[
         'apiList'=>'typeid=2&pagesize=2&orderby=aid&orderway=asc&page=2',
         'apiList_2'=>'typeid=2&pagesize=2&page=999&ekey=2',

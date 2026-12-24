@@ -91,10 +91,9 @@ class Base
             $this->main_lang = get_main_lang();
             $this->home_lang = get_main_lang();
         }
-        if (null === $this->globalConfig) {
-            $this->globalConfig = tpCache('global');
-            $this->usersConfig = getUsersConfigData('all');
-        }
+        // Public tag adapters only need the active site's public settings.
+        $this->globalConfig ??= Runtime::context()->global;
+        $this->usersConfig ??= [];
     }
 
     //查询虎皮椒支付有没有配置相应的(微信or支付宝)支付
