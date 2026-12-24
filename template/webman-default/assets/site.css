@@ -85,3 +85,10 @@
 .photo-viewer [data-next],.photo-viewer [data-close]{right:0}
 .photo-viewer [data-close]{top:0}
 .product-parameters:empty{display:none}
+
+.topic-links{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:28px;color:var(--blue)}
+.topic-links a::before{content:"#";margin-right:4px}
+.reading{margin:42px 0 26px}
+.reading:not(:has(a)){display:none}
+.reading h2{font-size:22px}
+.reading .report-link{padding-block:12px}

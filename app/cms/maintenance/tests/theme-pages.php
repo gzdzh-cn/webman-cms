@@ -61,3 +61,8 @@ foreach (['pc','mobile'] as $device) {
         if (!str_contains($view,$part)) throw new RuntimeException("Missing product detail $device/$part");
     }
 }
+$news = file_get_contents("$root/template/webman-default/mobile/lists_article.htm");
+foreach (["loop='10' tagid='wmNews'", "arcpagelist tagid='wmNews' pagesize='3'", 'id="wmNews"', '$field.onclick'] as $part) {
+    if (!str_contains($news,$part)) throw new RuntimeException('Mobile news pagination missing');
+}
+if (!is_file("$root/template/webman-default/mobile/system/arclist_wmNews.htm")) throw new RuntimeException('Missing news fragment');
