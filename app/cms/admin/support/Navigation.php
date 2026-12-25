@@ -6,7 +6,7 @@ namespace app\cms\admin\support;
 /** A request-local display projection; this class never grants or persists permissions. */
 class Navigation
 {
-    public const VERSION = '20261115-reviewed-plugins-v1';
+    public const VERSION = '20261225-single-integrity-v1';
 
     public static function specification(): array
     {
@@ -138,6 +138,7 @@ class Navigation
                     // Plugin management cannot be delegated through historical rule grants.
                     if ($pageSpec['key'] === 'plugin\\admin\\app\\controller\\PluginController' && !$super) continue;
                     $knownKeys[strtolower($pageSpec['key'])] = true;
+                    if (!empty($pageSpec['super_only']) && !$super) continue;
                     $permissionKey = $pageSpec['permission_key'] ?? $pageSpec['key'];
                     $row = $byKey[strtolower($permissionKey)] ?? null;
                     if (!$row || (int)$row['type'] !== 1 || !isset($visible[(int)$row['id']], $reachable[(int)$row['id']]) ||

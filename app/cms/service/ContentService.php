@@ -35,12 +35,33 @@ class ContentService
                 $existing = $locked;
             }
             if ((int)$model['id'] === 6) {
+                $binding = (new LanguageStateStore(SinglePageResolver::SCOPE,$repository))->read('type.'.$typeid,[],true);
+                if (!empty($binding['aid'])) throw new InvalidArgumentException('已绑定或失效的单页请通过专用编辑器核对后保存');
                 // Category addData already owns one blank single-page document.
                 // Generic callers must update it just like saveSingle(), while
                 // imported columns without a document can still create one.
                 $singles = $repository->table('archives')->where(['typeid' => $typeid, 'is_del' => 0])->lock(true)->select()->toArray();
                 if (count($singles) > 1 || ($aid && $singles && (int)$singles[0]['aid'] !== $aid)) throw new InvalidArgumentException('单页栏目存在多个或冲突的文档，请先修复数据');
-                if (!$aid && $singles) { $existing = $singles[0]; $aid = (int)$existing['aid']; }
+                if (!$singles && ($repository->table('archives')->where('typeid',$typeid)->find() ||
+                    $repository->table('single_content')->where('typeid',$typeid)->find())) {
+                    throw new InvalidArgumentException('单页仍有回收或正文记录，请先核对归属');
+                }
+                if ($singles) {
+                    $single = $singles[0];
+                    $bodies = $repository->table('single_content')->where('aid',$single['aid'])->lock(true)->select()->toArray();
+                    if ($single['lang'] !== $category['lang'] || (int)$single['channel'] !== 6 || !empty($single['users_id'])
+                        || count($bodies)!==1 || (int)$bodies[0]['typeid']!==$typeid) {
+                        throw new InvalidArgumentException('单页正文归属异常，请先进行数据完整性检查');
+                    }
+                    if (!$aid) { $existing = $single; $aid = (int)$single['aid']; }
+                }
+                if ($existing && (!empty($existing['is_del']) || (int)$existing['typeid'] !== $typeid)) {
+                    throw new InvalidArgumentException('不能移动或直接编辑已删除的单页文档');
+                }
+            }
+            if ($existing && (int)$existing['typeid'] !== $typeid) {
+                $source = $repository->table('arctype')->where('id',$existing['typeid'])->lock(true)->find();
+                if ((int)($source['current_channel'] ?? 0) === 6) throw new InvalidArgumentException('单页及历史关联文档不能通过普通文档移动');
             }
             if ($existing && (int)$existing['channel'] !== (int)$model['id']) { throw new InvalidArgumentException('不能将文档移动到不同内容模型'); }
             if ($existing && $existing['lang'] !== $category['lang']) { throw new InvalidArgumentException('不能将文档移动到不同语言的栏目'); }
@@ -213,14 +234,65 @@ class ContentService
     public function saveSingle(int $typeid, array $input, int $adminId): int
     {
         return $this->repository->transaction(function (CmsRepository $repository) use ($typeid, $input, $adminId) {
-            $category = $repository->table('arctype')->where('id', $typeid)->lock(true)->find();
-            if (!$category || (int)$category['current_channel'] !== 6) { throw new InvalidArgumentException('单页栏目不存在'); }
-            (new ContentAccessService($repository))->assertCategory($category);
-            $main = array_intersect_key($input, array_flip(['typename', 'litpic', 'seo_title', 'seo_keywords', 'seo_description', 'typelink']));
-            if ($main) { $repository->table('arctype')->where('id', $typeid)->update($main + ['update_time' => time()]); }
-            $archive = $repository->table('archives')->where(['typeid' => $typeid, 'is_del' => 0])->find();
-            $input['title'] = $input['typename'] ?? $category['typename']; $input['typeid'] = $typeid;
-            return $this->save($input, $adminId, $archive ? (int)$archive['aid'] : null);
+            $page = (new SinglePageResolver($repository))->editable($typeid, (string)($input['single_revision'] ?? ''));
+            $aid = $page['target'];
+            if ((int)($input['single_aid'] ?? 0) !== $aid || $adminId <= 0) throw new InvalidArgumentException('单页编辑目标已改变');
+            $category = $page['category'];
+            if (isset($input['lang']) && $input['lang'] !== $category['lang']) throw new InvalidArgumentException('编辑语言已改变');
+            $categoryPatch = array_intersect_key($input,array_flip(['seo_title','seo_keywords','seo_description']));
+            if ($categoryPatch) {
+                foreach ($categoryPatch as $key=>$value) {
+                    if (!is_string($value)) throw new InvalidArgumentException('SEO 字段格式无效');
+                    if ($value === ($category[$key] ?? '')) unset($categoryPatch[$key]);
+                }
+                if ($categoryPatch) {
+                    (new ContentAccessService($repository))->assertCategoryMutation([$typeid]);
+                    $repository->table('arctype')->where('id',$typeid)->update($categoryPatch + ['update_time'=>time()]);
+                }
+            }
+            $fields = $repository->table('channelfield')->where(['channel_id'=>6,'ifeditable'=>1,'status'=>1])->select()->toArray();
+            $bound = $repository->table('channelfield_bind')->whereIn('typeid',[0,$typeid])->column('field_id');
+            $patch = ['archives'=>[], 'single_content'=>[]];
+            $metadata = HtmltextProvenanceService::inputMetadata($input);
+            $origin = new HtmltextProvenanceService($repository);
+            $sources = [];
+            foreach ($fields as $field) {
+                $name = $field['name'];
+                if (!array_key_exists($name,$input)) continue;
+                if ($field['ifsystem']) {
+                    if (!in_array($name,['content','content_ey_m'],true)) continue;
+                } elseif (!in_array($field['id'],$bound)) continue;
+                $table = $field['ifmain'] ? 'archives' : 'single_content';
+                $row = $field['ifmain'] ? $page['archive'] : $page['body'];
+                if (!$field['ifsystem'] && $field['ifmain'] && in_array($name,['seo_title','seo_keywords','seo_description'],true)) continue;
+                if (!array_key_exists($name,$row) || in_array($name,['id','aid','typeid','channel','lang','users_id','admin_id','is_del','status','arcrank','add_time','update_time'],true)) continue;
+                $value = $this->fieldValue($field,$input[$name],$input);
+                if ($field['ifrequire'] && ($value === '' || $value === null)) throw new InvalidArgumentException($field['title'].'不能为空');
+                if ((string)$row[$name] === (string)$value) continue;
+                if ($field['dtype'] === 'htmltext') {
+                    if (!is_string($input[$name]) || ($input['__htmltext_format'] ?? '') !== 'raw-v1' || !is_array($metadata[$name] ?? null)) {
+                        throw new InvalidArgumentException('缺少富文本来源，请重新读取');
+                    }
+                    $sources[$name] = $origin->sourceForWrite($table,'aid',$aid,$name,(string)$row[$name],$value,$metadata[$name]);
+                    if ($metadata[$name]['source'] === 'encoded' || ($metadata[$name]['interpretation'] ?? '') === 'encoded') {
+                        $value = htmlspecialchars($value, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
+                        $sources[$name] = 'encoded';
+                    }
+                }
+                $patch[$table][$name] = $value;
+            }
+            $now = time();
+            foreach ($patch as $table=>$values) {
+                if (!$values) continue;
+                $where = ['aid'=>$aid,'typeid'=>$typeid];
+                if ($table === 'single_content') $where['id'] = $page['body']['id'];
+                $values = $repository->filter($table,$values + ['update_time'=>$now]);
+                $repository->table($table)->where($where)->update($values);
+                foreach ($values as $name=>$value) {
+                    if (isset($sources[$name])) $origin->markTrusted($table,'aid',$aid,$name,(string)$value,$sources[$name]);
+                }
+            }
+            return $aid;
         });
     }
 
@@ -230,7 +302,21 @@ class ContentService
             $items = $repository->table('archives')->whereIn('aid', $ids)->lock(true)->select()->toArray();
             foreach ($items as $item) {
                 (new ContentAccessService($repository))->assertArchive($item);
-                if ($restore && !$repository->table('arctype')->where(['id' => $item['typeid'], 'is_del' => 0])->find()) { throw new InvalidArgumentException('请先恢复文档所属栏目'); }
+                $owner = $repository->table('arctype')->where('id',$item['typeid'])->lock(true)->find();
+                if ($restore && (!$owner || $owner['is_del'])) throw new InvalidArgumentException('请先恢复文档所属栏目');
+                if ((int)($owner['current_channel'] ?? 0) === 6 || (int)$item['channel'] === 6) {
+                    if (!$owner || (int)$owner['current_channel'] !== 6 || (int)$item['channel'] !== 6 || $item['lang'] !== $owner['lang']) {
+                        throw new InvalidArgumentException('单页文档的模型或语言不符');
+                    }
+                    $page = (new SinglePageResolver($repository))->inspect((int)$owner['id'],true);
+                    if ($page['confirmed'] || count($page['docs'])>1) throw new InvalidArgumentException('请先核实历史单页关联');
+                    if ($restore) {
+                        $rows = $repository->table('single_content')->where('aid',$item['aid'])->lock(true)->select()->toArray();
+                        if ($page['docs'] || count($rows)!==1 || (int)$rows[0]['typeid']!==(int)$owner['id'] || !empty($item['users_id'])) {
+                            throw new InvalidArgumentException('恢复会引入重复单页或错误正文，操作已取消');
+                        }
+                    }
+                }
                 $repository->table('archives')->where('aid', $item['aid'])->update(['is_del' => $restore ? 0 : 1, 'del_method' => $restore ? 0 : 1, 'update_time' => time()]);
                 $this->refreshCount((int)$item['typeid']);
             }

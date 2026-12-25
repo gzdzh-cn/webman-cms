@@ -142,9 +142,13 @@ class LanguageService
                 foreach ($aids as $aid) if ($r->table('special_node')->whereNotIn('aid',$aids)->whereRaw('FIND_IN_SET(?,aidlist)',[$aid])->lock(true)->find()) throw new InvalidArgumentException('保留专题仍引用待覆盖文档，覆盖已取消');
             }
             $singleUpdates = [];
+            $singleTargets = [];
             foreach ($this->rows('archives') as $row) {
                 if (($this->eligibleAids !== null && !in_array((int)$row['aid'],$this->eligibleAids,true)) || (int)$row['channel'] !== 6 || (int)$row['users_id'] > 0 || !isset($this->maps['arctype'][(int)$row['typeid']])) continue;
                 $type = $this->maps['arctype'][(int)$row['typeid']];
+                if (isset($singleTargets[$type])) throw new InvalidArgumentException('多条来源文档指向同一单页，覆盖已取消');
+                $singleTargets[$type] = true;
+                $this->checkSingleTransfer((int)$row['typeid'],(int)$row['aid'],(int)$type);
                 $copies = $r->table('archives')->where(['lang'=>$this->target,'is_del'=>0,'channel'=>6,'typeid'=>$type,'users_id'=>0])->lock(true)->select()->toArray();
                 if (count($copies)>1) throw new InvalidArgumentException('目标栏目存在多个单页文档，覆盖已取消');
                 if (!$copies) continue;
@@ -625,6 +629,18 @@ class LanguageService
         return $aid;
     }
 
+    private function checkSingleTransfer(int $source, int $aid, int $target): void
+    {
+        $resolver = new SinglePageResolver($this->repository);
+        $from = $resolver->inspect($source,true);
+        $to = $resolver->inspect($target,true);
+        if ($from['target'] !== $aid || $from['category']['lang'] !== $this->source ||
+            $to['category']['lang'] !== $this->target || count($to['docs']) > 1 ||
+            ($to['docs'] && !$to['target'])) {
+            throw new InvalidArgumentException('单页语言、正文或文档映射存在冲突，请先核对归属');
+        }
+    }
+
     private function documents(bool $reset = false): void
     {
         $models = $this->repository->table('channeltype')->where('is_del', 0)->select()->toArray(); $models = array_column($models, null, 'id');
@@ -647,6 +663,7 @@ class LanguageService
                 // without creating archive bindings or ordinary copy logs.
                 if ($copies) $this->maps['archives'][(int)$row['aid']] = (int)$copies[0]['aid'];
                 if (!isset($this->newSinglePages[$oldType])) continue;
+                $this->checkSingleTransfer($oldType,(int)$row['aid'],(int)$category['id']);
                 if (isset($singleSources[$oldType])) throw new InvalidArgumentException('源语言单页栏目存在多条有效文档，复制已回滚');
                 $singleSources[$oldType] = true;
                 $body = $this->repository->table('single_content')->where('aid', $row['aid'])->find();

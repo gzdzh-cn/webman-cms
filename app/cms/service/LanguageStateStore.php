@@ -13,10 +13,12 @@ final class LanguageStateStore
         if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,95}$/D', $scope)) throw new \InvalidArgumentException('语言状态范围无效');
         $this->repository = $repository ?? new CmsRepository();
     }
-    public function read(string $name, array $default = []): array
+    public function read(string $name, array $default = [], bool $forUpdate = false): array
     {
         $this->validate($name);
-        $row = $this->repository->table('cms_state_records')->where(['scope'=>$this->scope,'name'=>$name])->find();
+        $query = $this->repository->table('cms_state_records')->where(['scope'=>$this->scope,'name'=>$name]);
+        if ($forUpdate) $query->lock(true);
+        $row = $query->find();
         if (!$row) return $default;
         if (!hash_equals((string)$row['sha256'], hash('sha256', (string)$row['payload']))) throw new \RuntimeException('语言状态校验失败');
         $value = json_decode((string)$row['payload'], true, 512, JSON_THROW_ON_ERROR);

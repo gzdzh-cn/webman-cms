@@ -147,6 +147,20 @@ class CategoryService
                             if (empty($child['is_del']) || (int)$child['del_method'] === 2) $pending[] = (int)$child['id'];
                         }
                     }
+                    foreach ($repository->table('arctype')->whereIn('id',$active)->where('current_channel',6)->select()->toArray() as $single) {
+                        $rows = $repository->table('archives')->where('typeid',$single['id'])->where(function ($q) {
+                            $q->where('del_method',2)->whereOr('is_del',0);
+                        })->lock(true)->select()->toArray();
+                        foreach ($rows as &$candidate) $candidate['is_del'] = 0;
+                        unset($candidate);
+                        if (!$rows) continue;
+                        $bodies = $repository->table('single_content')->whereIn('aid',array_column($rows,'aid'))->order('id')->lock(true)->select()->toArray();
+                        usort($rows,static fn($a,$b)=>$a['aid']<=>$b['aid']);
+                        $binding = (new LanguageStateStore(SinglePageResolver::SCOPE,$repository))->read('type.'.$single['id'],[],true);
+                        if (!SinglePageResolver::resolve($single,$rows,$bodies,$binding)['target']) {
+                            throw new InvalidArgumentException('恢复栏目会引入单页归属冲突，操作已取消');
+                        }
+                    }
                     $subtree = $active;
                     $repository->table('archives')->whereIn('typeid', $active)->where('del_method', 2)->update(['is_del' => 0, 'del_method' => 0, 'update_time' => time()]);
                 }

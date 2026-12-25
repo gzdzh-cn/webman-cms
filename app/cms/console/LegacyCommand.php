@@ -10,6 +10,7 @@ abstract class LegacyCommand extends Command
     private const COMMANDS=['cms:migrate-navigation'=>'migrate_admin_navigation.php','cms:migrate-engines'=>'migrate_table_engines.php','cms:repair-single-pages'=>'repair_single_pages.php'];
     protected function configure():void
     {
+        if ($this->getName()==='cms:repair-single-pages') $this->addOption('audit',null,InputOption::VALUE_NONE,'Read-only report for all languages');
         foreach(['dry-run','apply','verify-backup','maintenance-confirmed']as$name)$this->addOption($name,null,InputOption::VALUE_NONE);
         foreach(['expect','rollback','prefixes','plan','fingerprint','backup-dir','ids','admin-lang']as$name)$this->addOption($name,null,InputOption::VALUE_REQUIRED);
     }

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数据完整性检查</title>
+<link rel="stylesheet" href="<?= htmlspecialchars(\app\cms\AssetManifest::url('/app/admin/admin/css/cms-page-adapters.css'),ENT_QUOTES) ?>">
+<style>
+body{background:#f5f7fa;color:#26344b;font:14px/1.6 system-ui;margin:0}
+main,dialog{box-sizing:border-box;margin:16px auto;padding:20px;background:white;border:1px solid #e6eaf0;border-radius:10px}
+main{max-width:1200px}header,nav,.row,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}h1,h2{font-size:18px;margin:0}p{color:#596983}
+button,input,textarea{font:inherit;border:1px solid #ced7e3;border-radius:6px;padding:7px 12px;background:white;color:inherit}
+button{cursor:pointer}button:hover{border-color:#1677ff}button.primary{background:#1677ff;color:white;border-color:#1677ff}
+button:disabled{opacity:.5;cursor:wait}.error,.P0{color:#ba2424}.P1{color:#914c00}
+.scroll{overflow:auto;max-height:65vh}table{width:100%;border-collapse:collapse}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #e8ecf2;white-space:nowrap}
+th{position:sticky;top:0;background:#f8fafc}td:nth-child(4){white-space:normal;min-width:155px}
+dialog{width:min(720px,94vw);max-height:85vh;margin:auto;padding:0}dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#16264266}section{padding:16px 20px;overflow:auto}
+dialog header,footer{padding:12px 20px;border-bottom:1px solid #e8ecf2}footer{border-top:1px solid #e8ecf2;justify-content:flex-end}
+.row{padding:10px 0;border-bottom:1px solid #edf0f5}.row label{flex:1;min-width:180px}
+textarea,iframe{box-sizing:border-box;width:100%;margin:8px 0}iframe{height:260px;border:1px solid #e6eaf0}
+[hidden]{display:none!important}@media(max-width:600px){main{margin:6px;padding:12px}button{min-height:42px}.row label{flex-basis:100%}dialog header,footer,section{padding:10px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>数据完整性检查</h1>
+<nav><button class="primary" id="scan">开始检查</button><button id="export">导出报告</button><button id="history">修复记录</button><button id="archives">归档管理</button></nav></header>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+</main>
+<dialog id="detail">
+<header><h2 id="title"></h2><button id="close" aria-label="关闭">关闭</button></header>
+<section>
+<p id="explain"></p><div id="choices"></div>
+<p id="previewHint"></p><iframe hidden title="隔离正文预览" id="preview" sandbox="" referrerpolicy="no-referrer"></iframe>
+<label for="reason">确认依据</label><textarea id="reason" maxlength="500" placeholder="核对前台展示、模板参数及原站记录后填写"></textarea>
+<p>确认前自动备份。保留所有历史文档、图片及原有网址。绑定只决定后台编辑目标。</p>
+<span id="error" class="error" role="alert"></span>
+</section>
+<footer><button id="unbind">解除绑定</button><button class="primary" id="apply">确认绑定</button></footer>
+</dialog>
+<script>
+(()=>{
+'use strict';
+const el=id=>document.getElementById(id), modal=el('detail');
+let report, busy=false, current, selection;
+function tag(parent,name,text){const n=document.createElement(name);n.textContent=text??'';parent.append(n);return n}
+function action(parent,text,fn){const b=tag(parent,'button',text);b.onclick=()=>run(fn);return b}
+async function call(path,data){
+ const res=await fetch('/web-admin/integrity/'+path,data?{method:'POST',headers:{'Content-Type':'application/json','X-CMS-CSRF':window.CmsLanguageInitial.csrf},body:JSON.stringify(data)}:{cache:'no-store'});
+ if(!res.ok)throw Error('请确认超级管理员权限、会话及页面来源');
+ const json=await res.json();if(json.code!==0)throw Error(json.msg);return json.data;
+}
+async function run(fn){
+ if(busy)return;
+ busy=true;
+ try{el('error').textContent='';await fn()}
+ catch(e){const node=el(modal.open?'error':'status');node.className='error';node.textContent=e.message}
+ finally{busy=false}
+}
+function table(labels,summary){
+ el('head').replaceChildren();el('rows').replaceChildren();
+ const tr=tag(el('head'),'tr');labels.forEach(t=>tag(tr,'th',t));
+ el('status').className='';el('status').textContent=summary;
+}
+function row(values){const tr=tag(el('rows'),'tr');values.forEach(t=>tag(tr,'td',t));return tag(tr,'td')}
+async function scan(){
+ const a=report=await call('scan'), count=k=>a.pages.filter(p=>p.issues[k]).length;
+ table(['栏目','语言','文档数','检查结果','操作'],'检查 '+a.pages.length+' 栏 · 严重冲突 '+count('P0')+' · 待补齐或核对 '+count('P1')+' · 数量差异 '+count('P2')+' · 正常 '+a.pages.filter(p=>!Object.keys(p.issues).length).length+' · 异常关联正文 '+a.orphans.length+' · 栏目异常文档 '+a.lost.length+(!a.mobile?' · 无独立手机正文':'')+(!a.counts?' · 无统计字段':''));
+ for(const p of a.pages){
+  const risk=Object.keys(p.issues)[0],issues=Object.entries(p.issues).map(([k,v])=>k+' '+v.join('、')).join(' · ');
+  const cell=row([p.typename+' #'+p.id,p.lang,p.members.length,(p.bound?'已绑定 #'+p.bound+' · ':'')+(issues||'正常')]);
+  cell.previousElementSibling.className=risk||'';
+  action(cell,'查看详情',()=>detail(p));
+ }
+}
+async function detail(p){
+ current=await call('detail?id='+p.id);selection=null;
+ const d=current;el('title').textContent=p.typename+' · '+p.lang;
+ el('explain').textContent=d.reason||'当前编辑文档 #'+d.target;
+ el('choices').replaceChildren();el('reason').value='';el('preview').hidden=true;el('previewHint').textContent='';
+ for(const doc of d.docs){
+  const r=tag(el('choices'),'div');r.className='row';
+  const label=tag(r,'label');const radio=tag(label,'input');radio.type='radio';radio.name='doc';radio.disabled=!doc.valid;
+  radio.onchange=()=>selection=doc.aid;radio.checked=doc.aid===d.target;if(radio.checked)selection=doc.aid;
+  label.append(document.createTextNode(' #'+doc.aid+' '+doc.title+' '+(doc.issue||(doc.matches?'标题匹配':''))));
+  if(!doc.valid)continue;
+  for(const dev of ['pc','mobile'])action(r,dev==='pc'?'电脑预览':'手机预览',async()=>{
+   const info=await call('singlePreview?'+new URLSearchParams({id:p.id,aid:doc.aid,device:dev,revision:d.revision}));
+   const frame=el('preview');frame.hidden=false;frame.style.maxWidth=dev==='pc'?'100%':'390px';
+   el('previewHint').textContent='#'+doc.aid+' · '+info.source+(info.fallback?' · 无独立手机内容，显示电脑正文':'')+' · 仅预览正文，外部资源和交互已禁用';
+   const parsed=new DOMParser().parseFromString('<template>'+info.html+'</template>','text/html');
+   const content=parsed.querySelector('template').content;
+   content.querySelectorAll('script,style,iframe,object,embed,link,base,meta,form,svg,math').forEach(n=>n.remove());
+   content.querySelectorAll('*').forEach(n=>Array.from(n.attributes).forEach(a=>n.removeAttribute(a.name)));
+   const box=document.createElement('div');box.append(content);
+   frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'">'+box.innerHTML;
+  });
+ }
+ d.fill=!d.confirmed&&(!d.docs.length||(d.docs.length===1&&d.docs[0].issue==='缺少正文'));
+ el('apply').hidden=!d.fill&&d.docs.length<2;el('apply').textContent=d.fill?'补齐空白记录':'确认绑定';
+ el('unbind').hidden=!d.confirmed;modal.showModal();
+}
+async function decide(op){
+ const reason=el('reason').value.trim();if(!reason)throw Error('请填写确认依据');
+ if(op==='bindSingle'&&!selection)throw Error('请选择已核实的正文');
+ if(!await window.CmsUI.confirm('将执行'+(op==='fill'?'空白记录补齐':op==='bindSingle'?'主文档绑定 #'+selection:'解除绑定')+'，确认已检查当前数据？'))return;
+ await call(op,{id:current.id,revision:current.revision,aid:selection,reason});modal.close();await scan();
+}
+async function history(archive){
+ const rows=await call('history');
+ table(['时间','栏目','管理员','操作依据',archive?'归档编号':'操作'],archive?'已备份操作前数据，原业务记录继续保留。':'后续数据发生变化时禁止恢复旧绑定。');
+ for(const h of rows){
+  const cell=row([new Date(h.time*1000).toLocaleString(),'#'+h.id,'#'+h.actor,h.reason]);
+  if(archive)cell.textContent=h.token;
+  else if(!h.action||h.action==='fill')action(cell,h.action?'撤销补齐':'恢复原绑定',async()=>{
+   if(await window.CmsUI.confirm(h.action?'仅移除此次补齐且未修改的空白记录，确认继续？':'确认恢复该次操作之前的主文档归属？')){
+    await call('restore',{id:h.id,revision:h.after,token:h.token,action:h.action,reason:'撤销操作 '+h.token});await scan()
+   }
+  });else cell.textContent=h.reason;
+ }
+}
+el('scan').onclick=()=>run(scan);el('close').onclick=()=>modal.close();
+el('apply').onclick=()=>run(()=>decide(current.fill?'fill':'bindSingle'));
+el('unbind').onclick=()=>run(()=>decide('unbindSingle'));
+el('history').onclick=()=>run(()=>history(false));el('archives').onclick=()=>run(()=>history(true));
+el('export').onclick=()=>run(async()=>{
+ if(!report)await scan();const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ a.download='single-pages.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+run(scan);
+})();
+</script></body></html>

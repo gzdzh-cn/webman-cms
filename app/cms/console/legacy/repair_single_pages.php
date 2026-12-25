@@ -7,6 +7,7 @@ ini_set('zend.exception_ignore_args', '1');
 
 $usage = <<<'HELP'
 Usage:
+  php webman cms:repair-single-pages --audit
   php webman cms:repair-single-pages --ids=12,34 [--admin-lang=cn]
   php webman cms:repair-single-pages --ids=12,34 [--admin-lang=cn] --apply --fingerprint=SHA256
 
@@ -22,7 +23,9 @@ foreach (array_slice($argv, 1) as $argument) {
         echo $usage, "\n";
         exit(0);
     }
-    if ($argument === '--apply') {
+    if ($argument === '--audit') {
+        $key = 'audit'; $value = true;
+    } elseif ($argument === '--apply') {
         $key = 'apply'; $value = true;
     } elseif (preg_match('/^--(ids|admin-lang|fingerprint)=(.+)$/D', $argument, $match)) {
         [, $key, $value] = $match;
@@ -37,6 +40,22 @@ foreach (array_slice($argv, 1) as $argument) {
     $options[$key] = $value;
 }
 
+if (isset($options['audit'])) {
+    if (count($options)!==1) { fwrite(STDERR, "--audit 仅用于只读检查，不能与其他选项组合。\n"); exit(2); }
+    try {
+        require_once dirname(__DIR__,4).'/vendor/autoload.php';
+        \app\cms\config\Environment::initialize();
+        $pdo = \app\cms\persistence\Connection::open();
+        $pdo->exec('START TRANSACTION READ ONLY');
+        try {
+            $audit = \app\cms\service\SinglePageAudit::inspect($pdo,\app\cms\database\TableNames::cms());
+        } finally { $pdo->rollBack(); }
+        echo json_encode($audit,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT),"\n";
+        exit(0);
+    } catch (Throwable $error) {
+        fwrite(STDERR, "单页检查失败，请核对连接与站点表结构。\n"); exit(1);
+    }
+}
 if (!isset($options['ids']) || !preg_match('/^[1-9][0-9]*(?:,[1-9][0-9]*)*$/D', $options['ids'])) {
     fwrite(STDERR, "必须通过 --ids 指定逗号分隔的正整数栏目 ID。\n");
     exit(2);

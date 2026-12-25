@@ -166,7 +166,7 @@
             var loadGeneration = 0;
             var loadPhase = 'loading';
             var fieldsReady = false;
-            var loadedContent = null;
+            var loadedContent = null, pendingFields = [];
             var htmltextOrigin = window.CmsHtmltextProvenance.create();
             var restoreSnapshot = null;
             var loadDeadline = null;
@@ -218,7 +218,7 @@
                     fillFormData(loadedContent);
                     Object.keys(editors).forEach(function (name) { editorMode(editors[name], 'design'); });
                     clearTimeout(loadDeadline);
-                    setLoadPhase('ready', '内容已加载');
+                    setLoadPhase('ready', '当前编辑文档 ID ' + loadedContent.aid + (loadedContent.single_bound ? ' · 已确认历史归属，仅修改此文档' : ''));
                     restoreSnapshot = captureRestoreData();
                     window.CmsUI.clean(document.querySelector('form[data-cms-page-editor]'));
                 } catch (error) {
@@ -311,46 +311,27 @@
             function loadContentData(typeId, generation) {
                 $('#single-page-load-status').text('正在加载正文和扩展内容…');
                 $.ajax({
-                    url: "/web-admin/archive/select",
+                    url: "/web-admin/archive/singlePageInfo",
                     type: 'get',
                     dataType: 'json',
-                    data: { typeid: typeId, limit: 1 },
+                    data: { id: typeId },
                     success: function (result) {
                         if (generation !== loadGeneration || loadPhase !== 'loading') return;
-                        if (!result || result.code !== 0 || !Array.isArray(result.data)) {
-                            failLoad('正文读取失败');
+                        var item = result && result.data;
+                        if (!item || result.code !== 0 || !item.single_revision || Number(item.typeid) !== Number(typeId) || Number(item.channel) !== channelId || !(Number(item.aid) > 0)) {
+                            failLoad(result && result.msg || '单页归属核验失败');
                             return;
                         }
-                        if (result.data.length === 0) {
-                            loadedContent = {};
+                        try {
+                            loadedContent = item;
+                            renderFields(pendingFields.filter(function (field) {
+                                return item.single_mobile || field.name !== 'content_ey_m';
+                            }));
+                            fieldsReady = true;
                             finishLoading();
-                            return;
+                        } catch (error) {
+                            failLoad('扩展字段或编辑器初始化失败');
                         }
-                        if (result.data.length === 1) {
-                            var archiveData = result.data[0];
-                            if (archiveData && Number(archiveData.aid) > 0 && Number(archiveData.typeid) === Number(typeId) && Number(archiveData.channel) === channelId) {
-                                $.ajax({
-                                    url: "/web-admin/archive/getContent",
-                                    type: 'get',
-                                    dataType: 'json',
-                                    data: { aid: archiveData.aid, channel_id: channelId },
-                                    success: function (contentResult) {
-                                        if (generation !== loadGeneration || loadPhase !== 'loading') return;
-                                        if (!contentResult || contentResult.code !== 0 || !contentResult.data || typeof contentResult.data !== 'object' || Array.isArray(contentResult.data)) {
-                                            failLoad('扩展内容读取失败');
-                                            return;
-                                        }
-                                        loadedContent = Object.assign({}, archiveData, contentResult.data);
-                                        finishLoading();
-                                    },
-                                    error: function () {
-                                        if (generation === loadGeneration) failLoad('扩展内容读取失败');
-                                    }
-                                });
-                                return;
-                            }
-                        }
-                        failLoad('正文数据无效');
                     },
                     error: function () { if (generation === loadGeneration) failLoad('正文读取失败'); }
                 });
@@ -440,8 +421,7 @@
                             return;
                         }
                         try {
-                            renderFields(result.data);
-                            fieldsReady = true;
+                            pendingFields = result.data;
                             loadContentData(currentTypeId, generation);
                         } catch (error) {
                             failLoad('扩展字段或编辑器初始化失败');
@@ -822,6 +802,15 @@
                     formData[fieldName] = $(this).val();
                 });
 
+                var current = captureRestoreData();
+                Object.keys(formData).forEach(function (name) {
+                    if (name === PRIMARY_KEY || name.startsWith('__') || editors[name]) return;
+                    var field = name.replace(/_eyou_intro$/, '');
+                    if (JSON.stringify(current[field]) === JSON.stringify(restoreSnapshot[field])) delete formData[name];
+                });
+                formData.single_aid = loadedContent.aid;
+                formData.single_revision = loadedContent.single_revision;
+                formData.csrf = window.CmsLanguageInitial.csrf;
                 var cmsForm=data.form||document.querySelector('form[data-cms-page-editor]');
                 if(cmsForm.dataset.cmsSubmitting==='1')return false;
                 cmsForm.dataset.cmsSubmitting='1';window.CmsUI.setBusy(cmsForm,true);

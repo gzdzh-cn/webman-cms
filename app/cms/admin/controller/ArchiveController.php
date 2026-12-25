@@ -263,10 +263,30 @@ class ArchiveController extends \plugin\admin\app\controller\Crud
     {
         if ($request->method() !== 'POST') { return \app\cms\admin\support\AdminView::render('archive/singlePage'); }
         try {
+            \app\cms\admin\support\LanguageAdminSecurity::assertWrite($request);
             $aid = (new \app\cms\service\ContentService())->saveSingle((int)$request->post('id', 0), $request->post(), (int)admin_id());
             return $this->contentSaved($request, $aid, true);
         } catch (\InvalidArgumentException $error) {
             return $this->json(1, $error->getMessage());
+        }
+    }
+
+    public function singlePageInfo(Request $request): Response
+    {
+        if ($request->method() !== 'GET') return response('Method Not Allowed', 405);
+        $r = new \app\cms\repository\CmsRepository();
+        try {
+            $data = $r->connection()->transaction(function () use ($request,$r) {
+                $page = (new \app\cms\service\SinglePageResolver($r))->editable((int)$request->get('id'));
+                $data = $this->addonData($r,$page['archive'],$page['body']) + $page['archive'];
+                $data['single_revision'] = $page['revision'];
+                $data['single_bound'] = $page['confirmed'];
+                $data['single_mobile'] = array_key_exists('content_ey_m',$page['body']);
+                return $data;
+            });
+            return $this->json(0,'ok',$data)->withHeader('Cache-Control','no-store');
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(1,$e->getMessage())->withHeader('Cache-Control','no-store');
         }
     }
 
@@ -290,9 +310,16 @@ class ArchiveController extends \plugin\admin\app\controller\Crud
         $archive = $repository->table('archives')->where('aid', $aid)->find();
         if (!$archive) { return $this->json(1, '文档不存在'); }
         (new \app\cms\service\ContentAccessService($repository))->assertArchive($archive);
+        try { return $this->json(0, 'ok', $this->addonData($repository,$archive)); }
+        catch (\InvalidArgumentException $e) { return $this->json(1,$e->getMessage()); }
+    }
+
+    private function addonData(\app\cms\repository\CmsRepository $repository, array $archive, ?array $body = null): array
+    {
+        $aid = (int)$archive['aid'];
         $model = $repository->table('channeltype')->where('id', $archive['channel'])->find();
-        if (!$model) { return $this->json(1, '模型不存在'); }
-        $data = $repository->table($model['table'] . '_content')->where('aid', $aid)->find() ?: [];
+        if (!$model) throw new \InvalidArgumentException('模型不存在');
+        $data = $body ?? ($repository->table($model['table'] . '_content')->where('aid', $aid)->find() ?: []);
         $definitions = $repository->table('channelfield')->where('channel_id', (int)$model['id'])->select()->toArray();
         foreach ($definitions as $field) {
             $key = $field['name'];
@@ -309,9 +336,11 @@ class ArchiveController extends \plugin\admin\app\controller\Crud
         $addonFields = ['content','content_ey_m']; $mainFields = [];
         foreach ($definitions as $field) { if ($field['dtype'] !== 'htmltext') continue; if (!empty($field['ifmain'])) $mainFields[]=$field['name']; else $addonFields[]=$field['name']; }
         $provenance = new \app\cms\service\HtmltextProvenanceService($repository);
-        $data['__htmltext'] = $provenance->metadata($model['table'].'_content',$aid,$data,$addonFields)
-            + $provenance->metadata('archives',$aid,$archive,$mainFields);
-        return $this->json(0, 'ok', $data);
+        // Historical SQL NULL has empty editor bytes, but must remain NULL on unrelated edits.
+        $editorBytes = static fn(array $row): array => array_map(static fn($v)=>$v ?? '',$row);
+        $data['__htmltext'] = $provenance->metadata($model['table'].'_content',$aid,$editorBytes($data),$addonFields)
+            + $provenance->metadata('archives',$aid,$editorBytes($archive),$mainFields);
+        return $data;
     }
 
     /**

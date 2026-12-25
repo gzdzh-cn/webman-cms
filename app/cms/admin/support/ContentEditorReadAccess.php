@@ -15,6 +15,10 @@ final class ContentEditorReadAccess
         if ($request->method() !== 'GET') return false;
         $controller = (string)$request->controller;
         $action = (string)$request->action;
+        if ($controller === \plugin\admin\app\controller\ArchiveController::class && $action === 'singlePageInfo') {
+            $code = 0; $message = '';
+            return Auth::canAccess($controller,'singlePage',$code,$message);
+        }
         $fields = $controller === \plugin\admin\app\controller\ChannelfieldController::class && $action === 'select';
         $categories = $controller === \plugin\admin\app\controller\ChannelfieldController::class && $action === 'getArctypeList';
         $templates = $controller === \plugin\admin\app\controller\ArctypeController::class && $action === 'getTemplates';

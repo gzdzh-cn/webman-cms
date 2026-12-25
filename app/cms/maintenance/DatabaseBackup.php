@@ -259,6 +259,12 @@ final class DatabaseBackup
                     $db->startTrans();try{foreach($entry['parts']as$part){$f=fopen($this->path($task['backup'],$part['name']),'r');try{while(($line=fgets($f,24*1024*1024))!==false){$values=json_decode($line,true,64,JSON_THROW_ON_ERROR);if(count($values)!==count($entry['columns']))throw new RuntimeException('备份列数量错误');$values=array_map(static function($v){if($v===null)return null;if(!is_string($v)||($decoded=base64_decode($v,true))===false)throw new RuntimeException('备份记录编码错误');return$decoded;},$values);$db->execute('INSERT INTO '.$this->quote($stage).' ('.implode(',',array_map($this->quote(...),$entry['columns'])).') VALUES ('.implode(',',array_fill(0,count($values),'?')).')',$values);}}finally{fclose($f);}}$db->commit();}catch(\Throwable$e){$db->rollback();throw$e;}
                     if($this->fingerprint($stage)!==$task['tables'][$table]['after'])throw new RuntimeException('暂存表校验未通过：'.$table);$task['loaded'][$table]=true;$this->write($token,'task.json',$task);
                 }
+                $staging = [];
+                foreach (array_keys($task['tables']) as $index=>$physical) $staging[$physical] = $this->stage($token,$index);
+                $prefix = TableNames::cms();
+                if (array_intersect(array_keys($staging),[$prefix.'arctype',$prefix.'archives',$prefix.'single_content'])) {
+                    $task['single_page_review'] = \app\cms\service\SinglePageAudit::preflight($db->getPdo(),$prefix,$staging);
+                }
                 $this->maintenanceWrite($token);return DatabaseTraffic::exclusive(function()use(&$task,$token,$m,$db){$this->loadIncomingReferences(true);foreach($task['tables']as$table=>$entry)if($this->fingerprint($table)!==$entry['before']){$this->maintenanceClear($token);throw new RuntimeException('目标表已变化，拒绝覆盖：'.$table.'；需重新预检');}
                 $task['phase']='publishing';$this->write($token,'task.json',$task);return $this->publish($task,$token,$db);});
             }
@@ -445,7 +451,7 @@ final class DatabaseBackup
                 $cleanup['state']='cleaning';$cleanup['finish_pending']=true;
             }
         }
-        return['token'=>$task['token'],'backup'=>$task['backup'],'phase'=>$task['phase'],'loaded'=>count($task['loaded']),'tables'=>count($task['tables']),'completed_at'=>$task['completed_at']??null,'cleanup'=>$cleanup];
+        return['token'=>$task['token'],'backup'=>$task['backup'],'phase'=>$task['phase'],'loaded'=>count($task['loaded']),'tables'=>count($task['tables']),'completed_at'=>$task['completed_at']??null,'cleanup'=>$cleanup,'single_page_review'=>$task['single_page_review'] ?? null];
     }
     public function status(string $token): array {return$this->taskStatus($this->read($token,'task.json'));}
 }

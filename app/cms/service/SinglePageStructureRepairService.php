@@ -73,6 +73,129 @@ class SinglePageStructureRepairService
         return $result;
     }
 
+    /** Targeted counterpart of the offline maintenance command. No bulk registry locks. */
+    public function fillMissing(int $id, string $revision, int $actor, string $reason = "补齐空白记录"): array
+    {
+        if (trim($reason)==='' || mb_strlen($reason)>500) throw new InvalidArgumentException('请填写补齐依据，最多 500 字');
+        return $this->repository->transaction(function (CmsRepository $r) use ($id,$revision,$actor,$reason) {
+            $resolver = new SinglePageResolver($r);
+            $resolver->assertTransactional();
+            $p = $resolver->inspect($id,true);
+            if ($actor < 1 || !hash_equals($p['revision'],$revision) || $p['confirmed'] || $p['target'] || count($p['docs'])>1) {
+                throw new InvalidArgumentException('该单页已变化或不能安全补齐');
+            }
+            $archive = $p['docs'][0] ?? null;
+            if (($archive && ($p['issues'][$archive['aid']] ?? '') !== '缺少正文') ||
+                $r->table('archives')->where('typeid',$id)->where('is_del','<>',0)->find() ||
+                $r->table('single_content')->where('typeid',$id)->find() ||
+                !$r->table('language')->where('mark',$p['category']['lang'])->find() ||
+                !$r->table('channeltype')->where(['id'=>6,'table'=>'single','is_del'=>0])->find()) {
+                throw new InvalidArgumentException('存在回收、模型或正文归属问题，请先核实历史数据');
+            }
+            $state = new LanguageStateStore(SinglePageResolver::SCOPE,$r);
+            $token = bin2hex(random_bytes(16));
+            $snapshot = array_intersect_key($p,array_flip(['binding','category','docs','bodies']));
+            $state->write('backup.'.$token,$snapshot);
+            if ($state->read('backup.'.$token) !== $snapshot) throw new InvalidArgumentException('备份校验失败');
+            (new EnterpriseLanguageSyncService($r))->ensureSingle($id);
+            $after = $resolver->inspect($id,true);
+            $aid = $after['target'];
+            if (!$aid || ($archive && $aid!==(int)$archive['aid'])) throw new InvalidArgumentException('新增正文归属校验失败');
+            if (!$archive) $this->assertNoReferences($aid);
+            $origin = new HtmltextProvenanceService($r);
+            $origins = [];
+            foreach (['content','content_ey_m'] as $field) {
+                if (!array_key_exists($field,$after['bodies'][0])) continue;
+                $info = $origin->describe('single_content','aid',$aid,$field,'');
+                if ($info['revision']!==1 || $info['source']!=='raw') throw new InvalidArgumentException('正文仍有关联来源记录，不能补齐');
+                $origins[$field] = $info;
+            }
+            (new ContentService($r))->refreshCount($id);
+            $state->write('log.'.$token,['token'=>$token,'id'=>$id,'aid'=>$aid,'actor'=>$actor,'time'=>time(),
+                'body'=>$after['valid'][$aid],'origins'=>$origins,'digest'=>hash('sha256',serialize([$after['docs'],$after['bodies']])),
+                'action'=>'fill','reason'=>($archive?'补齐空白正文 · ':'补齐主文档和空白正文 · ').$reason,
+                'after'=>$resolver->inspect($id,true)['revision']]);
+            return compact('id','aid','token');
+        });
+    }
+
+    /** Roll back only the untouched blank rows created by one verified fill operation. */
+    public function undoFill(int $id, string $revision, string $token, int $actor): array
+    {
+        return $this->repository->transaction(function (CmsRepository $r) use ($id,$revision,$token,$actor) {
+            $resolver = new SinglePageResolver($r);
+            $resolver->assertTransactional();
+            $p = $resolver->inspect($id,true);
+            $store = new LanguageStateStore(SinglePageResolver::SCOPE,$r);
+            $log = $store->read('log.'.$token,[],true);
+            $before = $store->read('backup.'.$token);
+            if ($actor<=0 || ($log['action'] ?? '')!=='fill' || !$before || $log['id']!==$id ||
+                ($before['category']['id'] ?? null)!==$p['category']['id'] || !$p['target'] ||
+                $p['target']!==$log['aid'] || $revision!==$log['after'] || !hash_equals($p['revision'],$revision) ||
+                ($log['digest'] ?? null)!==hash('sha256',serialize([$p['docs'],$p['bodies']])) ||
+                $store->read('undone.'.$token)) {
+                throw new InvalidArgumentException('补齐记录已改变或已撤销，不能覆盖后续修改');
+            }
+            $aid = $p['target'];
+            $body = $p['bodies'][0];
+            if (count($p['docs'])!==1 || count($p['bodies'])!==1 || (int)$body['id']!==$log['body'] ||
+                (string)$body['content']!=='' || (string)($body['content_ey_m'] ?? '')!=='') {
+                throw new InvalidArgumentException('只能撤销本次新建且仍为空白的正文');
+            }
+            if (!$before['docs']) {
+                $this->assertNoReferences($aid);
+                if ((int)$r->table('archives')->where('typeid',$id)->count()!==1) throw new InvalidArgumentException('栏目新增了其他关联');
+            }
+            $origin = new HtmltextProvenanceService($r);
+            foreach ($log['origins'] as $field=>$info) {
+                if ($origin->describe('single_content','aid',$aid,$field,'')!==$info) {
+                    throw new InvalidArgumentException('正文来源已有变化');
+                }
+            }
+            $undo = bin2hex(random_bytes(16));
+            $snapshot = array_intersect_key($p,array_flip(['binding','category','docs','bodies'])) + ['origins'=>$log['origins']];
+            $store->write('backup.'.$undo,$snapshot);
+            if ($store->read('backup.'.$undo)!==$snapshot) throw new InvalidArgumentException('撤销前备份校验失败');
+            $origin->forgetRecord('single_content','aid',$aid,array_keys($log['origins']));
+            if ($r->table('single_content')->where(['id'=>$log['body'],'aid'=>$aid,'typeid'=>$id])->delete()!==1) {
+                throw new InvalidArgumentException('正文状态已改变');
+            }
+            if (!$before['docs'] && $r->table('archives')->where(['aid'=>$aid,'typeid'=>$id,'channel'=>6])->delete()!==1) {
+                throw new InvalidArgumentException('主文档状态已改变');
+            }
+            if (array_key_exists('total_arc',$before['category'])) {
+                $r->table('arctype')->where('id',$id)->update(['total_arc'=>$before['category']['total_arc']]);
+            }
+            $record = ['id'=>$id,'aid'=>$aid,'token'=>$undo,'undo'=>$token,'actor'=>$actor,'time'=>time(),
+                'action'=>'undo-fill','reason'=>'撤销未编辑的空白记录'];
+            $store->write('undone.'.$token,$record);
+            $store->write('log.'.$undo,$record);
+            return compact('id','aid');
+        });
+    }
+
+    private function assertNoReferences(int $aid): void
+    {
+        $r = $this->repository;
+        $references = $r->connection()->query("SELECT TABLE_NAME AS tbl FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='aid'");
+        $prefix = \app\cms\database\TableNames::cms();
+        foreach ($references as $reference) {
+            $table = $reference['tbl'];
+            if (!str_starts_with($table,$prefix)) continue;
+            $name = substr($table,strlen($prefix));
+            // FormService assigns its own guestbook.aid. Its attributes point to the message.
+            if (in_array($name,['archives','single_content','guestbook','guestbook_attr'],true)) continue;
+            if ($r->table($name)->where('aid',$aid)->find()) throw new InvalidArgumentException('文档已有业务关联，操作取消');
+        }
+        if ($r->table('language_attr')->where('attr_group','archives')->whereRaw('CAST(attr_value AS UNSIGNED)=?',[$aid])->find()
+            || $r->table('archives')->where('joinaid',$aid)->find()
+            || $r->table('special_node')->whereRaw('FIND_IN_SET(?,aidlist)',[$aid])->find()
+            || $r->table('language_archives_copy_log')->where('oldid',$aid)->whereOr('newid',$aid)->find()) {
+            throw new InvalidArgumentException('文档 ID 已有历史引用，操作取消');
+        }
+    }
+
     private function ids(array $values): array
     {
         if (!$values || count($values) > 100) throw new InvalidArgumentException('请显式选择1至100个单页栏目ID');

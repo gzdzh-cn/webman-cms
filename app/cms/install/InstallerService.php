@@ -129,6 +129,8 @@ final class InstallerService
                         if(microtime(true)>=$deadline)return $this->progress($journal);
                     }
                     foreach($catalog['tables'] as $table){$state=$journal['tables'][$table['name']];if(!$this->tableExists($pdo,$state['stage'])||!$this->verifyCheckpoint($pdo,$table,$journal,$state['stage']))throw new RuntimeException('已校验暂存表在发布边界发生变化：'.$table['name']);}
+                    $staging = array_map(static fn(array $entry)=>$entry['stage'],$journal['tables']);
+                    $journal['single_page_review'] = \app\cms\service\SinglePageAudit::preflight($pdo,$in['cms_prefix'],$staging);
                     // All CREATE/INSERT statements have succeeded against owned tables.
                     // Recheck the complete conflict set before the first original table is removed.
                     $actual=$this->conflicts($pdo,array_column($catalog['tables'],'name'));

@@ -19,7 +19,7 @@ final class ContentAdminAccess
         $action=strtolower((string)$request->action);$input=$request->all();$post=$request->method()==='POST';
         if($module==='Archive') {
             $input=ArchiveListInput::forAccess($request,\app\cms\service\ContentService::normalizeInput($input));
-            if($action==='singlepage'){
+            if(in_array($action,['singlepage','singlepageinfo'],true)){
                 foreach(self::ids($input['id']??[])as$id){$access->assertCategory($id);foreach($r->table('archives')->where(['typeid'=>$id,'is_del'=>0])->select()->toArray()as$row)$access->assertArchive($row);}
             }else foreach(['aid','aids','ids','id']as$key)foreach(self::ids($input[$key]??[])as$id)$access->assertArchive($id);
             foreach(['typeid','typeid2','stypeid']as$key)foreach(self::ids($input[$key]??[])as$id)$access->assertCategory($id);

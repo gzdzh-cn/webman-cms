@@ -65,6 +65,7 @@ $routes = array (
       5 => 'move',
       6 => 'select',
       7 => 'singlePage',
+      11 => 'singlePageInfo',
       8 => 'update',
       9 => 'updateStatus',
       10 => 'view',
@@ -653,4 +654,5 @@ foreach (["TagsController"=>["tools","batchPreview","batchRun","relations","save
 $routes['plugin\\admin\\app\\controller\\DatabasebackupController']=['path'=>'/web-admin/databasebackup','actions'=>['index','select','create','preview','restore','status','tasks','cleanupPreview','cleanup']];
 $routes['plugin\\admin\\app\\controller\\RobotsController']=['path'=>'/web-admin/robots','actions'=>['index','select','save','revisions','restore']];
 $routes['plugin\\admin\\app\\controller\\UpdateController']=['path'=>'/web-admin/update','actions'=>['check','start','status','source']];
+$routes['plugin\\admin\\app\\controller\\IntegrityController']=['path'=>'/web-admin/integrity','actions'=>['index','scan','detail','singlePreview','bindSingle','unbindSingle','history','restore','fill']];
 return $routes;

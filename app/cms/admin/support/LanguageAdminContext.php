@@ -72,7 +72,7 @@ final class LanguageAdminContext
         ];
         $keys=null;
         // The single-page endpoint uses a category ID, never an archive ID.
-        if($module==='Archive'&&$action==='singlepage'){$tables[$module]=['arctype','id'];$keys=['id'];}
+        if($module==='Archive'&&in_array($action,['singlepage','singlepageinfo'],true)){$tables[$module]=['arctype','id'];$keys=['id'];}
         if($module==='Globalvariable'&&in_array($action,['groups','groupsave','groupdelete'],true)){
             $tables[$module]=['config_type','id'];
         }
@@ -110,7 +110,7 @@ final class LanguageAdminContext
         $references=[];
         if(in_array($module,['Archive','Arctype','Specialnode','Productparameter','Downloadfile','Mediafile'],true)){
             $references['typeid']=['arctype','id'];
-            if(!($module==='Archive'&&$action==='singlepage'))$references['aid']=['archives','aid'];
+            if(!($module==='Archive'&&in_array($action,['singlepage','singlepageinfo'],true)))$references['aid']=['archives','aid'];
         }
         if($module==='Archive'){
             $references['stypeid']=['arctype','id'];$references['typeid2']=['arctype','id'];$references['joinaid']=['archives','aid'];

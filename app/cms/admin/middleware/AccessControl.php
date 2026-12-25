@@ -100,6 +100,7 @@ class AccessControl implements MiddlewareInterface
     {
         $controller = (string)$request->controller;
         $action = strtolower((string)$request->action);
+        if ($controller === \plugin\admin\app\controller\IntegrityController::class) return true;
         if ($controller === \plugin\admin\app\controller\DatabasebackupController::class) return true;
         if ($controller === \plugin\admin\app\controller\FilemanagerController::class
             && ($action === 'preflight' || ($action === 'importtheme' && $request->post('step') !== 'confirm'))) return true;

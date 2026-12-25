@@ -138,24 +138,40 @@ class EnterpriseLanguageSyncService
     /** Original addData creates an empty archive/addon for single-page columns. */
     public function ensureSingle(int $typeid, bool $refreshTitle = false): void
     {
-        $r = $this->repository; $row = $r->table('arctype')->where('id', $typeid)->find();
+        $r = $this->repository;
+        $row = $r->table('arctype')->where('id',$typeid)->lock(true)->find();
         if (!$row || (int)$row['current_channel'] !== 6) return;
-        $archives = $r->table('archives')->where(['typeid' => $typeid, 'is_del' => 0])->lock(true)->select()->toArray();
-        if (count($archives) > 1) throw new InvalidArgumentException('单页栏目存在多条有效文档，请先修复数据');
+        $page = (new SinglePageResolver($r))->inspect($typeid,true);
+        $archives = $page['docs'];
+        if (count($archives)>1 || $page['confirmed']) {
+            if (!$page['target']) throw new InvalidArgumentException($page['reason']);
+            // A category edit must not rename, reorder or rewrite historical documents.
+            return;
+        }
+        if (count($page['bodies'])>1) throw new InvalidArgumentException('单页存在多份正文，请先核实归属');
         if ($archives) {
             $archive = $archives[0];
-            if ($archive['lang'] !== $row['lang'] || (int)$archive['channel'] !== 6) throw new InvalidArgumentException('单页文档与栏目模型或语言不一致');
+            if (!empty($archive['users_id']) || $archive['lang'] !== $row['lang'] || (int)$archive['channel'] !== 6) throw new InvalidArgumentException('单页文档与栏目模型或语言不一致');
             $aid = (int)$archive['aid'];
-            if ($refreshTitle) $r->table('archives')->where('aid', $aid)->update(['title' => $row['typename'], 'typeid' => $typeid, 'channel' => 6, 'sort_order' => 100, 'update_time' => time()]);
+            if ($refreshTitle) $r->table('archives')->where('aid', $aid)->update(['title' => $row['typename'], 'update_time' => time()]);
         } else {
+            if ($r->table('archives')->where('typeid',$typeid)->find() ||
+                $r->table('single_content')->where('typeid',$typeid)->find()) {
+                throw new InvalidArgumentException('单页仍有回收或正文记录，请先核对归属');
+            }
             $main = $this->defaults('archives', ['title' => $row['typename'], 'typeid' => $typeid, 'channel' => 6, 'sort_order' => 100, 'lang' => $row['lang'], 'add_time' => time(), 'update_time' => time(), 'admin_id' => (int)($row['admin_id'] ?? 0)]);
             $aid = (int)$r->table('archives')->insertGetId($main);
         }
         $addon = $r->table('single_content')->where('aid', $aid)->lock(true)->find();
         if ($addon && (int)$addon['typeid'] !== $typeid) throw new InvalidArgumentException('单页附加内容与栏目不一致');
         if (!$addon) {
+            $provenance = new HtmltextProvenanceService($r);
+            foreach (['content','content_ey_m'] as $field) {
+                if ($provenance->describe('single_content','aid',$aid,$field,'')['revision'] !== 0) {
+                    throw new InvalidArgumentException('旧正文来源记录尚未核实，不能创建空白正文');
+                }
+            }
             $r->table('single_content')->insert($this->defaults('single_content', ['aid' => $aid, 'typeid' => $typeid, 'content' => '', 'content_ey_m' => '', 'add_time' => time(), 'update_time' => time()]));
-            $provenance=new HtmltextProvenanceService($r);
             $created=$r->table('single_content')->where('aid',$aid)->find();
             foreach(['content','content_ey_m']as$field)if(array_key_exists($field,$created)&&(string)$created[$field]==='')$provenance->markTrusted('single_content','aid',$aid,$field,'','raw');
         }
@@ -164,11 +180,16 @@ class EnterpriseLanguageSyncService
     /** Only the model ID is shared on edit; names, paths and text stay local. */
     public function categoryEdited(array $old, array $row): void
     {
-        // Original updateData refreshes only this language's single-page title
-        // on every category edit, including when the model remains unchanged.
-        $this->ensureSingle((int)$row['id'], true);
-        if ((int)$old['current_channel'] === (int)$row['current_channel'] || !$this->policy($row['lang'])['shared']) return;
+        // Metadata edits must not reset the stored title or ordering of historical content.
+        if ((int)$old['current_channel'] === (int)$row['current_channel'] || !$this->policy($row['lang'])['shared']) {
+            $this->ensureSingle((int)$row['id'], $old['typename'] !== $row['typename']);
+            return;
+        }
+        // Validate the entire translation group before creating the first new single page.
         $ids = $this->expand('arctype', [(int)$row['id']]);
+        if ($this->repository->table('archives')->whereIn('typeid',$ids)->find()) {
+            throw new InvalidArgumentException('关联语言栏目已有文档，不能更换内容模型');
+        }
         $this->repository->table('arctype')->whereIn('id', $ids)->where('current_channel', $old['current_channel'])->update(['current_channel' => $row['current_channel'], 'update_time' => time()]);
         if ((int)$row['current_channel'] === 6) foreach ($ids as $id) $this->ensureSingle($id);
     }
